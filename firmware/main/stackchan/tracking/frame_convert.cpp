@@ -25,10 +25,11 @@ void downscaleToRgb888(const uint8_t* src, int sw, int sh, SrcFormat fmt, uint8_
                 out[2] = static_cast<uint8_t>((b << 3) | (b >> 2));
             } else {
                 const uint8_t* row = src + sy * sw * 2;
-                const int yy       = row[sx * 2];
                 const int pair     = (sx / 2) * 4;
-                const int u        = row[pair + 1] - 128;
-                const int v        = row[pair + 3] - 128;
+                const bool uyvy    = fmt == SrcFormat::Uyvy;
+                const int yy       = row[pair + (uyvy ? 1 : 0) + (sx & 1) * 2];
+                const int u        = row[pair + (uyvy ? 0 : 1)] - 128;
+                const int v        = row[pair + (uyvy ? 2 : 3)] - 128;
                 out[0]             = clamp8(yy + ((359 * v) >> 8));
                 out[1]             = clamp8(yy - ((88 * u + 183 * v) >> 8));
                 out[2]             = clamp8(yy + ((454 * u) >> 8));

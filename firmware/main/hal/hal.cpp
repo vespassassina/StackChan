@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal.h"
+#include <stackchan/tracking/face_tracking_service.h>
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
@@ -222,6 +223,9 @@ void Hal::startXiaozhi()
     auto& motion = GetStackChan().motion();
     motion.setAutoAngleSyncEnabled(true);
     motion.setAutoTorqueReleaseEnabled(true);
+
+    // Face tracking is on by default; the MCP tool self.robot.track_face stops it.
+    stackchan::tracking::setFaceTracking(true);
 
     // Setup reminder handler
     tools::on_reminder_triggered().clear();

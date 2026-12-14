@@ -22,6 +22,14 @@ int main()
         assert(out[0] == 200 && out[1] == 200 && out[2] == 200);
         assert(out[3] == 50 && out[4] == 50 && out[5] == 50);
     }
+    // UYVY: bytes U Y0 V Y1
+    {
+        const uint8_t px[4] = {128, 200, 128, 50};
+        uint8_t out[6];
+        downscaleToRgb888(px, 2, 1, SrcFormat::Uyvy, out, 2, 1);
+        assert(out[0] == 200 && out[1] == 200 && out[2] == 200);
+        assert(out[3] == 50 && out[4] == 50 && out[5] == 50);
+    }
     // downscale picks nearest: 4x4 -> 2x2 samples (0,0) (2,0) (0,2) (2,2)
     {
         std::vector<uint16_t> px(16, 0);

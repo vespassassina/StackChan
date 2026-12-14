@@ -27,6 +27,7 @@ constexpr int kSpeed     = 300;
 static void task(void*)
 {
     g_alive = true;
+    ESP_LOGI(TAG, "task started");
     auto* buf = (uint8_t*)heap_caps_malloc(kW * kH * 3, MALLOC_CAP_SPIRAM);
     if (!buf) {
         ESP_LOGE(TAG, "no PSRAM for frame buffer; tracking off");
@@ -54,6 +55,7 @@ static void task(void*)
                 const int f = camera->GetFrameFormat();
                 if (f == V4L2_PIX_FMT_RGB565) fmt = SrcFormat::Rgb565;
                 else if (f == V4L2_PIX_FMT_YUYV) fmt = SrcFormat::Yuyv;
+                else if (f == V4L2_PIX_FMT_UYVY) fmt = SrcFormat::Uyvy;
                 else {
                     ESP_LOGW(TAG, "unsupported camera format 0x%x", f);
                     continue;
@@ -75,6 +77,10 @@ static void task(void*)
                     ex = o.x; ey = o.y; seen = true;
                 }
             }
+            static int n = 0;
+            if (++n % 10 == 0)
+                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d off=%.2f,%.2f", camera->GetFrameWidth(),
+                         camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(), ex, ey);
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;
