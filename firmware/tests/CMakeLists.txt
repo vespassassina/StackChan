@@ -46,3 +46,21 @@ add_executable(night_mode_test
 target_include_directories(night_mode_test PRIVATE ../main)
 target_compile_features(night_mode_test PRIVATE cxx_std_17)
 add_test(NAME night_mode_test COMMAND $<TARGET_FILE:night_mode_test>)
+
+add_executable(pomodoro_test
+    pomodoro_test.cpp
+    ../main/stackchan/cards/pomodoro.cpp
+)
+target_include_directories(pomodoro_test PRIVATE ../main)
+target_compile_features(pomodoro_test PRIVATE cxx_std_17)
+add_test(NAME pomodoro_test COMMAND $<TARGET_FILE:pomodoro_test>)
+
+add_executable(themes_tracking_test
+    themes_tracking_test.cpp
+    ../main/stackchan/cards/themes.cpp
+    ../main/stackchan/tracking/doa.cpp
+    ../main/stackchan/tracking/face_pid.cpp
+)
+target_include_directories(themes_tracking_test PRIVATE ../main)
+target_compile_features(themes_tracking_test PRIVATE cxx_std_17)
+add_test(NAME themes_tracking_test COMMAND $<TARGET_FILE:themes_tracking_test>)

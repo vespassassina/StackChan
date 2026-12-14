@@ -30,7 +30,9 @@ inline constexpr std::array<ToggleInfo, TOGGLE_COUNT> TOGGLE_LIST = {{
 
 inline constexpr ToggleStates default_states()
 {
-    return {true, true, true, true, true, true};
+    // Fork default: only AI.AGENT is visible. The rest stay installed and can be
+    // switched on in Setup > Apps > App visibility.
+    return {true, false, false, false, false, false};
 }
 
 // Associate persistent feature keys with actual Mooncake IDs at installation.

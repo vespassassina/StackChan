@@ -13,11 +13,11 @@ servers. The upstream README follows below.
 | U1 | Gestures: nod, shake, thinking look, surprise | built; device check pending |
 | U2 | Touch and motion reactions (pick-up, shake to cancel) | built; device check pending |
 | U3 | Night mode: sleepy face, dimmed screen | built; device check pending |
-| U4 | Screen cards: timer, pomodoro, QR, weather | planned |
-| U5 | Faces and themes | planned |
-| U6 | Head turns toward the voice | planned |
-| U7 | On-device face tracking | planned |
-| U8 | Look on demand (camera to the brain) | planned |
+| U4 | Screen cards: pomodoro (done, built); timer, QR, weather | pomodoro built; device check pending |
+| U5 | Faces and themes | theme table tested; not wired to the face yet |
+| U6 | Head turns toward the voice | direction maths tested; no mic input yet |
+| U7 | On-device face tracking | controller tested; no camera input yet |
+| U8 | Look on demand (camera to the brain) | blocked on the AgentChan server |
 
 Work happens on the `feat/diego-upgrades` branch. This table is updated with
 every merged upgrade.
@@ -75,3 +75,11 @@ Thank you to the contributors of the StackChan community, especially:
 ### Motion defaults
 
 Idle head movement is small and slow: a move every 12 to 25 s at the default level, and a gesture at most once every 20 s. Night mode runs 21:00 to 07:00 local time.
+
+### Setup defaults
+
+Only AI.AGENT shows in the launcher. Avatar, Dance, ESPNOW remote, Ezdata and App Center stay installed; turn them on in Setup > Apps > App visibility. Devices with a saved choice keep it.
+
+### Pomodoro
+
+MCP tool `self.robot.pomodoro` (`action`: start or stop). 25 min focus, 5 min break, 15 min after every 4th focus. A countdown shows at the bottom; each change shows a reminder card with a sound.

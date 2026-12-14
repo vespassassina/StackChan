@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/cards/pomodoro_service.h>
 #include "hal.h"
 #include <mooncake_log.h>
 #include <mcp_server.h>
@@ -137,6 +138,25 @@ void Hal::xiaozhi_mcp_init()
                            int id = tools::create_reminder(duration_seconds * 1000, message, repeat);
 
                            return id;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.pomodoro tool");
+    mcp_server.AddTool("self.robot.pomodoro",
+                       "Start or stop a pomodoro: 25 min focus, 5 min break, 15 min break after every 4th focus. "
+                       "A countdown shows on screen and a card appears at each change. action is start or stop.",
+                       PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
+                       [this](const PropertyList& properties) -> ReturnValue {
+                           std::string action = properties["action"].value<std::string>();
+                           LvglLockGuard lock;
+                           if (action == "start") {
+                               stackchan::cards::pomodoroStart();
+                               return true;
+                           }
+                           if (action == "stop") {
+                               stackchan::cards::pomodoroStop();
+                               return true;
+                           }
+                           return false;
                        });
 
     mclog::tagInfo(_tag, "add robot.get_reminders tool");
