@@ -7,6 +7,7 @@
 #include "board/hal_bridge.h"
 #include "drivers/bmi270/bmi270.h"
 #include "utils/motion_detector/motion_detector.h"
+#include <stackchan/motion/imu_pose.h>
 #include <mooncake_log.h>
 #include <memory>
 
@@ -18,6 +19,7 @@ static void _imu_task(void* param)
 {
     auto motion_detector = std::make_unique<MotionDetector>();
     motion_detector->setShakeThreshold(16.0f);
+    stackchan::motion::PoseClassifier pose;
 
     while (1) {
         if (_bmi270 && _bmi270->update()) {
@@ -30,10 +32,19 @@ static void _imu_task(void* param)
                 mclog::tagInfo(_tag, "Shake Detected!");
                 GetHAL().onImuMotionEvent.emit(ImuMotionEvent::Shake);
             }
-            // if (motion_detector->isPickUpDetected()) {
-            //     mclog::tagInfo(_tag, "Pick Up Detected!");
-            //     GetHAL().onImuMotionEvent.emit(ImuMotionEvent::PickUp);
-            // }
+
+            switch (pose.update(data.accel_x, data.accel_y, data.accel_z, GetHAL().millis())) {
+                case stackchan::motion::PoseEvent::PickUp:
+                    mclog::tagInfo(_tag, "Pick Up Detected!");
+                    GetHAL().onImuMotionEvent.emit(ImuMotionEvent::PickUp);
+                    break;
+                case stackchan::motion::PoseEvent::Tilt:
+                    mclog::tagInfo(_tag, "Tilt Detected!");
+                    GetHAL().onImuMotionEvent.emit(ImuMotionEvent::Tilt);
+                    break;
+                default:
+                    break;
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(100));
     }

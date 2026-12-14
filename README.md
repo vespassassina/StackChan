@@ -1,3 +1,44 @@
+# StackChan Upgrades
+
+A community fork of [m5stack/StackChan](https://github.com/m5stack/StackChan)
+(MIT) that adds behaviour to the factory firmware: gestures, reactions, night
+mode, screen cards, and later face tracking. It keeps talking to M5Stack's
+servers. The upstream README follows below.
+
+## Status
+
+| Id | Upgrade | State |
+|----|---------|-------|
+| U0 | Baseline build with ESP-IDF v6.1.1 | builds; flash check pending |
+| U1 | Gestures: nod, shake, thinking look, surprise | built; device check pending |
+| U2 | Touch and motion reactions (pick-up, shake to cancel) | built; device check pending |
+| U3 | Night mode: sleepy face, dimmed screen | planned |
+| U4 | Screen cards: timer, pomodoro, QR, weather | planned |
+| U5 | Faces and themes | planned |
+| U6 | Head turns toward the voice | planned |
+| U7 | On-device face tracking | planned |
+| U8 | Look on demand (camera to the brain) | planned |
+
+Work happens on the `feat/diego-upgrades` branch. This table is updated with
+every merged upgrade.
+
+## Build
+
+```bash
+. ~/esp/esp-idf-v6.1.1/export.sh   # ESP-IDF v6.1.1, esp32s3
+cd firmware
+python3 fetch_repos.py             # third-party components (see repos.json)
+idf.py build
+```
+
+## Licence
+
+MIT. Copyright (c) 2026 M5Stack Technology CO LTD (upstream) and the
+StackChan Upgrades contributors. Third-party components are fetched at build
+time from `firmware/repos.json`, not vendored here.
+
+---
+
 # StackChan Open-Source
 
 <img src="https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1205/K151_stack_chan_main_pictures_01.webp" width="60%">

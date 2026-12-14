@@ -69,6 +69,28 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
 
+    mclog::tagInfo(_tag, "add robot.play_gesture tool");
+    mcp_server.AddTool("self.robot.play_gesture",
+                       "Play a short head gesture. Values: nod (yes), shake (no), think (look up and away while "
+                       "thinking), surprise. The head returns to its rest pose afterwards.",
+                       PropertyList({Property("gesture", kPropertyTypeString, std::string("nod"))}),
+                       [this](const PropertyList& properties) -> ReturnValue {
+                           auto name = properties["gesture"].value<std::string>();
+                           motion::Gesture gesture;
+                           if (!motion::parseGesture(name, gesture)) {
+                               mclog::tagWarn(_tag, "play_gesture: unknown gesture '{}'", name);
+                               return false;
+                           }
+
+                           LvglLockGuard lock;
+
+                           if (!GestureModifier::tryBegin()) {
+                               return false;  // another gesture is playing
+                           }
+                           GetStackChan().addModifier(std::make_unique<GestureModifier>(gesture));
+                           return true;
+                       });
+
     mclog::tagInfo(_tag, "add robot.set_led_color tool");
     mcp_server.AddTool(
         "self.robot.set_led_color",
