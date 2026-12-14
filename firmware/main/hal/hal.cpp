@@ -134,6 +134,7 @@ void Hal::updateHeapStatusLog()
 #include <stackchan/stackchan.h>
 #include <stackchan/motion/imu_pose.h>
 #include <stackchan/motion/night_mode.h>
+#include <stackchan/cards/pomodoro_service.h>
 #include <ctime>
 #include <apps/common/common.h>
 #include <assets/assets.h>
@@ -194,6 +195,7 @@ static void _stackchan_update_task(void* param)
         }
 
         GetStackChan().update();
+        stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {
             continue;
