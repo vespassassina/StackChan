@@ -1,0 +1,78 @@
+/*
+ * SPDX-FileCopyrightText: 2026 StackChan Upgrades contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+#include "../modifiable.h"
+#include "../motion/gesture_steps.h"
+#include <hal/hal.h>
+#include <cstdint>
+#include <vector>
+
+namespace stackchan {
+
+/**
+ * @brief Plays one head gesture (nod, shake, think, surprise), then returns the head to rest.
+ *
+ * It locks motion modifiers (idle look-around) while it plays and unlocks at the end.
+ * Only one gesture runs at a time; check tryBegin() before adding one.
+ */
+class GestureModifier : public Modifier {
+public:
+    /** Reserve the single gesture slot. False if a gesture is already playing or motion is locked. */
+    static bool tryBegin()
+    {
+        if (_active) return false;
+        _active = true;
+        return true;
+    }
+
+    /** Call tryBegin() first; the modifier releases the slot when it finishes. */
+    explicit GestureModifier(motion::Gesture gesture) : _steps(motion::gestureSteps(gesture))
+    {
+    }
+
+    void _update(Modifiable& stackchan) override
+    {
+        auto& motion = stackchan.motion();
+        uint32_t now = GetHAL().millis();
+
+        if (!_started) {
+            if (motion.isModifyLocked() || _steps.empty()) {
+                finish(stackchan, false);
+                return;
+            }
+            _started = true;
+            motion.setModifyLock(true);
+            _step_until = now;  // play the first step at once
+        }
+
+        if (now < _step_until) return;
+
+        if (_next < _steps.size()) {
+            auto& s = _steps[_next++];
+            motion.moveWithSpeed(s.yaw, s.pitch, s.speed);
+            _step_until = now + s.holdMs;
+        } else {
+            motion.moveWithSpeed(motion::kRestYaw, motion::kRestPitch, 300);
+            finish(stackchan, true);
+        }
+    }
+
+private:
+    void finish(Modifiable& stackchan, bool unlock)
+    {
+        if (unlock) stackchan.motion().setModifyLock(false);
+        _active = false;
+        requestDestroy();
+    }
+
+    inline static bool _active = false;
+    std::vector<motion::GestureStep> _steps;
+    size_t _next         = 0;
+    bool _started        = false;
+    uint32_t _step_until = 0;
+};
+
+}  // namespace stackchan

@@ -21,3 +21,11 @@ add_executable(reply_audio_metrics_test reply_audio_metrics_test.cpp)
 target_include_directories(reply_audio_metrics_test PRIVATE ../main)
 target_compile_features(reply_audio_metrics_test PRIVATE cxx_std_17)
 add_test(NAME reply_audio_metrics_test COMMAND $<TARGET_FILE:reply_audio_metrics_test>)
+
+add_executable(gesture_steps_test
+    gesture_steps_test.cpp
+    ../main/stackchan/motion/gesture_steps.cpp
+)
+target_include_directories(gesture_steps_test PRIVATE ../main)
+target_compile_features(gesture_steps_test PRIVATE cxx_std_17)
+add_test(NAME gesture_steps_test COMMAND $<TARGET_FILE:gesture_steps_test>)

@@ -1,0 +1,129 @@
+/*
+ * SPDX-FileCopyrightText: 2026 StackChan Upgrades contributors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include <cstdlib>
+#include <iostream>
+#include <string_view>
+#include <stackchan/motion/gesture_steps.h>
+
+namespace {
+
+using namespace stackchan::motion;
+
+void fail(const char* label)
+{
+    std::cerr << "FAIL: " << label << '\n';
+    std::exit(1);
+}
+
+void expect(bool ok, const char* label)
+{
+    if (!ok) fail(label);
+}
+
+// Servo limits from hal_servo.cpp (angle units are 0.1 degree).
+constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
+
+void testAllGesturesStayInServoLimits()
+{
+    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise}) {
+        auto steps = gestureSteps(g);
+        expect(!steps.empty(), "gesture has steps");
+        for (auto& s : steps) {
+            expect(s.yaw >= kYawMin && s.yaw <= kYawMax, "yaw in limits");
+            expect(s.pitch >= kPitchMin && s.pitch <= kPitchMax, "pitch in limits");
+            expect(s.speed >= 100 && s.speed <= 1000, "speed in range");
+            expect(s.holdMs > 0 && s.holdMs <= 3000, "hold sane");
+        }
+    }
+}
+
+void testNodMovesPitchOnly()
+{
+    auto steps = gestureSteps(Gesture::Nod);
+    expect(steps.size() >= 4, "nod has at least two dips");
+    int pitchMin = steps[0].pitch, pitchMax = steps[0].pitch;
+    for (auto& s : steps) {
+        expect(s.yaw == steps[0].yaw, "nod keeps yaw");
+        if (s.pitch < pitchMin) pitchMin = s.pitch;
+        if (s.pitch > pitchMax) pitchMax = s.pitch;
+    }
+    expect(pitchMax - pitchMin >= 60, "nod is visible (>= 6 degrees)");
+}
+
+void testShakeMovesYawBothWaysAroundCentre()
+{
+    auto steps = gestureSteps(Gesture::Shake);
+    bool left = false, right = false;
+    for (auto& s : steps) {
+        expect(s.pitch == steps[0].pitch, "shake keeps pitch");
+        if (s.yaw < -100) left = true;
+        if (s.yaw > 100) right = true;
+    }
+    expect(left && right, "shake goes both ways");
+}
+
+void testThinkLooksUpAndLeft()
+{
+    auto steps = gestureSteps(Gesture::Think);
+    // Robot's left is negative yaw, up is higher pitch (see set_head_angles tool).
+    expect(steps.front().yaw < -100, "think looks left");
+    expect(steps.front().pitch > kRestPitch + 100, "think looks up");
+}
+
+void testEveryGestureEndsAtRest()
+{
+    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise}) {
+        auto steps = gestureSteps(g);
+        // Think and Surprise hold their pose; the modifier returns home. Others return themselves.
+        if (g == Gesture::Nod || g == Gesture::Shake) {
+            expect(steps.back().yaw == kRestYaw && steps.back().pitch == kRestPitch, "ends at rest");
+        }
+    }
+}
+
+void testTotalDuration()
+{
+    expect(gestureDurationMs(Gesture::Nod) > 0, "duration positive");
+    expect(gestureDurationMs(Gesture::Nod) < 4000, "nod is short");
+}
+
+void testParseName()
+{
+    Gesture g;
+    expect(parseGesture("nod", g) && g == Gesture::Nod, "parse nod");
+    expect(parseGesture("SHAKE", g) && g == Gesture::Shake, "parse is case-insensitive");
+    expect(parseGesture("thinking", g) && g == Gesture::Think, "thinking alias");
+    expect(parseGesture("surprised", g) && g == Gesture::Surprise, "surprised alias");
+    expect(!parseGesture("dance", g), "unknown refused");
+    expect(!parseGesture("", g), "empty refused");
+}
+
+void testEmotionMapping()
+{
+    Gesture g;
+    expect(gestureForEmotion("thinking", g) && g == Gesture::Think, "thinking emotion");
+    expect(gestureForEmotion("surprised", g) && g == Gesture::Surprise, "surprised emotion");
+    expect(gestureForEmotion("happy", g) && g == Gesture::Nod, "happy nods");
+    expect(gestureForEmotion("angry", g) && g == Gesture::Shake, "angry shakes");
+    expect(!gestureForEmotion("neutral", g), "neutral has no gesture");
+    expect(!gestureForEmotion("sleepy", g), "sleepy has no gesture");
+}
+
+}  // namespace
+
+int main()
+{
+    testAllGesturesStayInServoLimits();
+    testNodMovesPitchOnly();
+    testShakeMovesYawBothWaysAroundCentre();
+    testThinkLooksUpAndLeft();
+    testEveryGestureEndsAtRest();
+    testTotalDuration();
+    testParseName();
+    testEmotionMapping();
+    std::cout << "gesture_steps_test passed\n";
+    return 0;
+}

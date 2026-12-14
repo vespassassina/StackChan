@@ -371,6 +371,12 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         avatar.setEmotion(Emotion::Neutral);
     }
 
+    // Head gesture that goes with the emotion (nod, shake, think, surprise)
+    motion::Gesture gesture;
+    if (!is_sleeping_ && motion::gestureForEmotion(emotion, gesture) && GestureModifier::tryBegin()) {
+        stackchan.addModifier(std::make_unique<GestureModifier>(gesture));
+    }
+
     // Resync blink modifier base eye weights
     auto blink_modifier = static_cast<BlinkModifier*>(stackchan.getModifier(blink_modifier_id_));
     if (blink_modifier) {
