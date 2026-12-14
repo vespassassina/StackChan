@@ -132,6 +132,7 @@ void Hal::updateHeapStatusLog()
 /* -------------------------------------------------------------------------- */
 #include "board/hal_bridge.h"
 #include <stackchan/stackchan.h>
+#include <stackchan/motion/imu_pose.h>
 #include <apps/common/common.h>
 #include <assets/assets.h>
 
@@ -194,6 +195,30 @@ void Hal::startXiaozhi()
             avatar.addDecorator(std::make_unique<view::ReminderView>(lv_screen_active(), msg));
         }
         hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+    });
+
+    // IMU reactions: pick-up, tilt and shake (see stackchan/motion/imu_pose.h)
+    onImuMotionEvent.connect([](ImuMotionEvent event) {
+        stackchan::motion::ImuEvent e = stackchan::motion::ImuEvent::None;
+        switch (event) {
+            case ImuMotionEvent::Shake:  e = stackchan::motion::ImuEvent::Shake;  break;
+            case ImuMotionEvent::PickUp: e = stackchan::motion::ImuEvent::PickUp; break;
+            case ImuMotionEvent::Tilt:   e = stackchan::motion::ImuEvent::Tilt;   break;
+            default: return;
+        }
+        auto reaction = stackchan::motion::reactionFor(e);
+        if (reaction.cancelReminders) {
+            for (auto& r : tools::get_active_reminders()) {
+                mclog::tagInfo(_tag, "shake cancels reminder {}", r.id);
+                tools::stop_reminder(r.id);
+            }
+        }
+        if (reaction.hasGesture) {
+            LvglLockGuard lock;
+            if (stackchan::GestureModifier::tryBegin()) {
+                GetStackChan().addModifier(std::make_unique<stackchan::GestureModifier>(reaction.gesture));
+            }
+        }
     });
 
     // Start stackchan update task

@@ -29,3 +29,12 @@ add_executable(gesture_steps_test
 target_include_directories(gesture_steps_test PRIVATE ../main)
 target_compile_features(gesture_steps_test PRIVATE cxx_std_17)
 add_test(NAME gesture_steps_test COMMAND $<TARGET_FILE:gesture_steps_test>)
+
+add_executable(imu_pose_test
+    imu_pose_test.cpp
+    ../main/stackchan/motion/gesture_steps.cpp
+    ../main/stackchan/motion/imu_pose.cpp
+)
+target_include_directories(imu_pose_test PRIVATE ../main)
+target_compile_features(imu_pose_test PRIVATE cxx_std_17)
+add_test(NAME imu_pose_test COMMAND $<TARGET_FILE:imu_pose_test>)

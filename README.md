@@ -9,9 +9,9 @@ servers. The upstream README follows below.
 
 | Id | Upgrade | State |
 |----|---------|-------|
-| U0 | Baseline build with ESP-IDF v6.1.1 | in progress |
-| U1 | Gestures: nod, shake, thinking look, surprise | planned |
-| U2 | Touch and motion reactions (pick-up, shake to cancel) | planned |
+| U0 | Baseline build with ESP-IDF v6.1.1 | builds; flash check pending |
+| U1 | Gestures: nod, shake, thinking look, surprise | built; device check pending |
+| U2 | Touch and motion reactions (pick-up, shake to cancel) | built; device check pending |
 | U3 | Night mode: sleepy face, dimmed screen | planned |
 | U4 | Screen cards: timer, pomodoro, QR, weather | planned |
 | U5 | Faces and themes | planned |
