@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include <stackchan/cards/pomodoro_service.h>
+#include <stackchan/tracking/face_tracking_service.h>
 #include "hal.h"
 #include <mooncake_log.h>
 #include <mcp_server.h>
@@ -90,6 +91,15 @@ void Hal::xiaozhi_mcp_init()
                            }
                            GetStackChan().addModifier(std::make_unique<GestureModifier>(gesture));
                            return true;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.track_face tool");
+    mcp_server.AddTool("self.robot.track_face",
+                       "Make the head follow a face seen by the camera. action: start or stop.",
+                       PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           auto a = properties["action"].value<std::string>();
+                           return stackchan::tracking::setFaceTracking(a != "stop");
                        });
 
     mclog::tagInfo(_tag, "add robot.set_led_color tool");

@@ -64,3 +64,11 @@ add_executable(themes_tracking_test
 target_include_directories(themes_tracking_test PRIVATE ../main)
 target_compile_features(themes_tracking_test PRIVATE cxx_std_17)
 add_test(NAME themes_tracking_test COMMAND $<TARGET_FILE:themes_tracking_test>)
+
+add_executable(frame_convert_test
+    frame_convert_test.cpp
+    ../main/stackchan/tracking/frame_convert.cpp
+)
+target_include_directories(frame_convert_test PRIVATE ../main)
+target_compile_features(frame_convert_test PRIVATE cxx_std_17)
+add_test(NAME frame_convert_test COMMAND $<TARGET_FILE:frame_convert_test>)
