@@ -12,7 +12,7 @@ servers. The upstream README follows below.
 | U0 | Baseline build with ESP-IDF v6.1.1 | builds; flash check pending |
 | U1 | Gestures: nod, shake, thinking look, surprise | built; device check pending |
 | U2 | Touch and motion reactions (pick-up, shake to cancel) | built; device check pending |
-| U3 | Night mode: sleepy face, dimmed screen | planned |
+| U3 | Night mode: sleepy face, dimmed screen | built; device check pending |
 | U4 | Screen cards: timer, pomodoro, QR, weather | planned |
 | U5 | Faces and themes | planned |
 | U6 | Head turns toward the voice | planned |
@@ -71,3 +71,7 @@ Thank you to the contributors of the StackChan community, especially:
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | [@stack_chan](https://x.com/stack_chan)                                          | [@mongonta555](https://x.com/mongonta555)                                   |
 | Shinya Ishikawa                                                                  | Takao Akaki                                                                 |
+
+### Motion defaults
+
+Idle head movement is small and slow: a move every 12 to 25 s at the default level, and a gesture at most once every 20 s. Night mode runs 21:00 to 07:00 local time.

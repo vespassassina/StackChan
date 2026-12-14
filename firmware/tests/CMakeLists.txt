@@ -38,3 +38,11 @@ add_executable(imu_pose_test
 target_include_directories(imu_pose_test PRIVATE ../main)
 target_compile_features(imu_pose_test PRIVATE cxx_std_17)
 add_test(NAME imu_pose_test COMMAND $<TARGET_FILE:imu_pose_test>)
+
+add_executable(night_mode_test
+    night_mode_test.cpp
+    ../main/stackchan/motion/night_mode.cpp
+)
+target_include_directories(night_mode_test PRIVATE ../main)
+target_compile_features(night_mode_test PRIVATE cxx_std_17)
+add_test(NAME night_mode_test COMMAND $<TARGET_FILE:night_mode_test>)
