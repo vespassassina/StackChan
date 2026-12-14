@@ -133,6 +133,8 @@ void Hal::updateHeapStatusLog()
 #include "board/hal_bridge.h"
 #include <stackchan/stackchan.h>
 #include <stackchan/motion/imu_pose.h>
+#include <stackchan/motion/night_mode.h>
+#include <ctime>
 #include <apps/common/common.h>
 #include <assets/assets.h>
 
@@ -141,6 +143,39 @@ void Hal::xiaozhi_board_init()
     mclog::tagInfo(_tag, "xiaozhi board init");
 
     hal_bridge::xiaozhi_board_init();
+}
+
+// Night mode: sleepy face and a dim screen between 21:00 and 07:00 local time.
+// Checked every 30 s. The user's own brightness is restored at dawn.
+static void _update_night_mode()
+{
+    static uint32_t last_check_ms = 0;
+    static bool in_night          = false;
+    static uint8_t saved_level    = 0;
+
+    const uint32_t now = GetHAL().millis();
+    if (last_check_ms != 0 && now - last_check_ms < 30000) return;
+    last_check_ms = now;
+
+    time_t t = time(nullptr);
+    struct tm tm_local;
+    localtime_r(&t, &tm_local);
+    if (!stackchan::motion::clockLooksSet(tm_local.tm_year + 1900)) return;
+
+    const bool night = stackchan::motion::isNight(tm_local.tm_hour, tm_local.tm_min);
+    if (night == in_night) return;
+    in_night = night;
+
+    if (night) {
+        saved_level = GetHAL().getBackLightBrightness();
+        GetHAL().setBackLightBrightness(stackchan::motion::nightBrightness(saved_level), false);
+        GetStackChan().avatar().setEmotion(stackchan::avatar::Emotion::Sleepy);
+        mclog::tagInfo(_tag, "night mode on");
+    } else {
+        GetHAL().setBackLightBrightness(saved_level, false);
+        GetStackChan().avatar().setEmotion(stackchan::avatar::Emotion::Neutral);
+        mclog::tagInfo(_tag, "night mode off");
+    }
 }
 
 static void _stackchan_update_task(void* param)
@@ -174,6 +209,7 @@ static void _stackchan_update_task(void* param)
 
         view::update_home_indicator();
         view::update_status_bar();
+        _update_night_mode();
     }
 }
 

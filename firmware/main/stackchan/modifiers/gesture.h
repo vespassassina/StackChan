@@ -55,7 +55,7 @@ public:
             motion.moveWithSpeed(s.yaw, s.pitch, s.speed);
             _step_until = now + s.holdMs;
         } else {
-            motion.moveWithSpeed(motion::kRestYaw, motion::kRestPitch, 300);
+            motion.moveWithSpeed(motion::kRestYaw, motion::kRestPitch, 160);
             finish(stackchan, true);
         }
     }

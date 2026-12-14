@@ -34,8 +34,9 @@ void testAllGesturesStayInServoLimits()
         for (auto& s : steps) {
             expect(s.yaw >= kYawMin && s.yaw <= kYawMax, "yaw in limits");
             expect(s.pitch >= kPitchMin && s.pitch <= kPitchMax, "pitch in limits");
-            expect(s.speed >= 100 && s.speed <= 1000, "speed in range");
+            expect(s.speed >= 60 && s.speed <= 400, "speed is gentle (<= 400)");
             expect(s.holdMs > 0 && s.holdMs <= 3000, "hold sane");
+            expect(std::abs(s.yaw - kRestYaw) <= 200 && std::abs(s.pitch - kRestPitch) <= 180, "movement is small");
         }
     }
 }
@@ -50,7 +51,7 @@ void testNodMovesPitchOnly()
         if (s.pitch < pitchMin) pitchMin = s.pitch;
         if (s.pitch > pitchMax) pitchMax = s.pitch;
     }
-    expect(pitchMax - pitchMin >= 60, "nod is visible (>= 6 degrees)");
+    expect(pitchMax - pitchMin >= 40, "nod is visible (>= 4 degrees)");
 }
 
 void testShakeMovesYawBothWaysAroundCentre()
@@ -59,8 +60,8 @@ void testShakeMovesYawBothWaysAroundCentre()
     bool left = false, right = false;
     for (auto& s : steps) {
         expect(s.pitch == steps[0].pitch, "shake keeps pitch");
-        if (s.yaw < -100) left = true;
-        if (s.yaw > 100) right = true;
+        if (s.yaw < -80) left = true;
+        if (s.yaw > 80) right = true;
     }
     expect(left && right, "shake goes both ways");
 }
@@ -69,8 +70,8 @@ void testThinkLooksUpAndLeft()
 {
     auto steps = gestureSteps(Gesture::Think);
     // Robot's left is negative yaw, up is higher pitch (see set_head_angles tool).
-    expect(steps.front().yaw < -100, "think looks left");
-    expect(steps.front().pitch > kRestPitch + 100, "think looks up");
+    expect(steps.front().yaw < -80, "think looks left");
+    expect(steps.front().pitch > kRestPitch + 80, "think looks up");
 }
 
 void testEveryGestureEndsAtRest()

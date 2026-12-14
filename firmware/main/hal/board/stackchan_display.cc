@@ -306,10 +306,10 @@ void StackChanAvatarDisplay::CreateIdleMotionModifier()
             idle_motion_modifier_id_ = -1;
             return;
         case 1:
-            idle_motion_modifier_id_ = stackchan.addModifier(std::make_unique<IdleMotionModifier>(8000, 12000));
+            idle_motion_modifier_id_ = stackchan.addModifier(std::make_unique<IdleMotionModifier>(25000, 45000));
             return;
         case 3:
-            idle_motion_modifier_id_ = stackchan.addModifier(std::make_unique<IdleMotionModifier>(2000, 4000));
+            idle_motion_modifier_id_ = stackchan.addModifier(std::make_unique<IdleMotionModifier>(7000, 14000));
             return;
         case 2:
         default:
@@ -373,7 +373,13 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     // Head gesture that goes with the emotion (nod, shake, think, surprise)
     motion::Gesture gesture;
-    if (!is_sleeping_ && motion::gestureForEmotion(emotion, gesture) && GestureModifier::tryBegin()) {
+    // At most one gesture every 20 s, so it stays a treat and not a tic.
+    static uint32_t last_gesture_ms = 0;
+    const uint32_t now_ms           = GetHAL().millis();
+    const bool gesture_cooled       = last_gesture_ms == 0 || now_ms - last_gesture_ms > 20000;
+    if (!is_sleeping_ && gesture_cooled && motion::gestureForEmotion(emotion, gesture) &&
+        GestureModifier::tryBegin()) {
+        last_gesture_ms = now_ms;
         stackchan.addModifier(std::make_unique<GestureModifier>(gesture));
     }
 

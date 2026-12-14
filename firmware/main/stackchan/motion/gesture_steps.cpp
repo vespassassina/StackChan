@@ -11,24 +11,24 @@ namespace stackchan::motion {
 
 std::vector<GestureStep> gestureSteps(Gesture gesture)
 {
-    constexpr int dip = kRestPitch - 130;
+    constexpr int dip = kRestPitch - 55;
     switch (gesture) {
         case Gesture::Nod:
             return {
-                {kRestYaw, dip, 600, 280},       {kRestYaw, kRestPitch, 600, 280},
-                {kRestYaw, dip, 600, 280},       {kRestYaw, kRestPitch, 400, 250},
+                {kRestYaw, dip, 250, 350},       {kRestYaw, kRestPitch, 250, 350},
+                {kRestYaw, dip, 250, 350},       {kRestYaw, kRestPitch, 200, 300},
             };
         case Gesture::Shake:
             return {
-                {-250, kRestPitch, 700, 260},    {250, kRestPitch, 700, 320},
-                {-250, kRestPitch, 700, 320},    {kRestYaw, kRestPitch, 500, 250},
+                {-130, kRestPitch, 280, 350},    {130, kRestPitch, 280, 420},
+                {-130, kRestPitch, 280, 420},    {kRestYaw, kRestPitch, 220, 300},
             };
         case Gesture::Think:
             // Look up and to the robot's left, and stay there. The modifier goes home.
-            return {{-320, 450, 250, 1800}};
+            return {{-180, 330, 140, 1800}};
         case Gesture::Surprise:
             // Quick lift, then hold wide and still.
-            return {{kRestYaw, 500, 900, 1400}};
+            return {{kRestYaw, 360, 350, 1400}};
     }
     return {};
 }
