@@ -16,7 +16,7 @@ servers. The upstream README follows below.
 | U4 | Screen cards: pomodoro (done, built); timer, QR, weather | pomodoro built; device check pending |
 | U5 | Faces and themes | theme table tested; not wired to the face yet |
 | U6 | Head turns toward the voice | direction maths tested; no mic input yet |
-| U7 | On-device face tracking | controller tested; no camera input yet |
+| U7 | On-device face tracking | built and flashed; say "track my face" to try; detector unchecked on device |
 | U8 | Look on demand (camera to the brain) | blocked on the AgentChan server |
 
 Work happens on the `feat/diego-upgrades` branch. This table is updated with
