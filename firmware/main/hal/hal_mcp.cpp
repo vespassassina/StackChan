@@ -57,11 +57,8 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.set_head_angles tool");
     mcp_server.AddTool("self.robot.set_head_angles",
-                       "Adjust head position. GUIDELINES: "
-                       "1. For natural interaction, stay within +/- 45 degrees. "
-                       "2. Only use values > 70 if the user explicitly asks to look far away/behind. "
-                       "3. Max ranges: Yaw(-128 to 128, -128 as your left), Pitch(0 to 90, 90 as your up). "
-                       "Speed(100-1000, 150 is natural).",
+                       "Move the head. yaw -128..128 (-128 = your left), pitch 0..90 (90 = up), speed 100..1000 (150 natural). "
+                       "Stay within 45 degrees unless asked to look far away.",
                        PropertyList({Property("yaw", kPropertyTypeInteger, -9999, -9999, 128),
                                      Property("pitch", kPropertyTypeInteger, -9999, -9999, 90),
                                      Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
@@ -127,12 +124,9 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.set_standby_behavior tool");
     mcp_server.AddTool(
         "self.robot.set_standby_behavior",
-        "Tune how the robot 'looks alive' while idle (no conversation): small head moves, slow look-arounds, "
-        "nods, brief facial expressions. Only the arguments you pass change; returns the current settings as JSON. "
-        "enabled: \"false\" = perfectly still, \"true\" = alive; leave it out to keep the current state. pace: 1 = normal, 2 = twice as often, 0.5 = half as often (0.25..4). "
-        "Weights 0..100 set how likely each behaviour is relative to the others, 0 turns it off: look (small "
-        "glances around), drift (tiny shifts), glance (quick peek), home (return to centre), look_around (slow wide "
-        "sweep), gestures (nod/think/meh), faces (brief happy or doubtful expression).",
+        "How the robot 'looks alive' when idle. Only the arguments you pass change; returns the settings as JSON. "
+        "enabled: \"true\" or \"false\" (still); omit to keep. pace 0.25..4 (1 normal). "
+        "Weights 0..100, 0 = off: look, drift, glance, home, look_around, gestures, faces.",
         PropertyList({Property("enabled", kPropertyTypeString, std::string("")), Property("pace", kPropertyTypeString, std::string("")),
                       Property("look", kPropertyTypeInteger, -1, -1, 100),
                       Property("drift", kPropertyTypeInteger, -1, -1, 100),
@@ -179,10 +173,8 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.get_sensors, listen_environment tools");
     mcp_server.AddTool(
         "self.robot.get_sensors",
-        "Read the robot's own sensors. Returns JSON: lux (room light, 0 = dark, ~100 dim room, 500+ bright), "
-        "dark (true at night mode or very low light), proximity (raw counts) and near (something is within a few cm "
-        "of the top sensor), battery percent, charging, tilt_deg (head-unit tilt from upright, from the IMU), "
-        "face_seen and the head angles yaw/pitch in degrees.",
+        "Read the sensors as JSON: lux (~100 dim room, 500+ bright), dark, proximity, near (within a few cm), battery, "
+        "charging, tilt_deg, face_seen, yaw/pitch in degrees.",
         PropertyList(), [this](const PropertyList&) -> ReturnValue {
             using namespace stackchan::sensors;
             const float ax = accelX.load(), ay = accelY.load(), az = accelZ.load();
@@ -203,10 +195,8 @@ void Hal::xiaozhi_mcp_init()
         });
     mcp_server.AddTool(
         "self.robot.listen_environment",
-        "Measure how loud the room is right now (microphone level, smoothed over about 1 second). Returns JSON: "
-        "level_db and peak_db in dBFS (-90 silent .. 0 maximum; about -60 quiet room, -40 talking, -25 loud), "
-        "label (silent, quiet, talking, loud) and mic_active (false if the microphone is idle, so the reading is "
-        "stale). Nothing is recorded.",
+        "How loud the room is now, as JSON: level_db and peak_db in dBFS (-60 quiet, -40 talking, -25 loud), label, "
+        "mic_active (false = stale reading). Nothing is recorded.",
         PropertyList(), [](const PropertyList&) -> ReturnValue {
             float rms, peak;
             uint32_t age;
