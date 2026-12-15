@@ -5,6 +5,7 @@
  */
 #pragma once
 #include "common.h"
+#include "toggle_row.h"
 #include <smooth_lvgl.hpp>
 #include <uitk/short_namespace.hpp>
 #include <hal/hal.h>
@@ -314,6 +315,34 @@ private:
     uint8_t _original_volume = 0;
     int32_t _target_volume   = -1;
     bool _confirmed          = false;
+};
+
+class BehaviourWorker : public WorkerBase {
+public:
+    BehaviourWorker();
+    void update() override;
+
+private:
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _title;
+    std::unique_ptr<ToggleRow> _standby, _lively, _dim, _subs;
+    std::unique_ptr<uitk::lvgl_cpp::Button> _back;
+};
+
+class LocalApiWorker : public WorkerBase {
+public:
+    LocalApiWorker();
+    void update() override;
+
+private:
+    void refresh();
+
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _title, _token, _addr;
+    std::unique_ptr<ToggleRow> _row;
+    std::unique_ptr<uitk::lvgl_cpp::Button> _back;
+    uint32_t _last_tick = 0;
+    bool _shown_on      = false;
 };
 
 /**

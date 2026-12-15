@@ -109,3 +109,18 @@ add_executable(idle_params_test idle_params_test.cpp)
 target_include_directories(idle_params_test PRIVATE ../main)
 target_compile_features(idle_params_test PRIVATE cxx_std_17)
 add_test(NAME idle_params_test COMMAND $<TARGET_FILE:idle_params_test>)
+
+add_executable(local_api_token_test local_api_token_test.cpp)
+target_include_directories(local_api_token_test PRIVATE ../main)
+target_compile_features(local_api_token_test PRIVATE cxx_std_17)
+add_test(NAME local_api_token_test COMMAND $<TARGET_FILE:local_api_token_test>)
+
+add_executable(json_escape_test json_escape_test.cpp)
+target_include_directories(json_escape_test PRIVATE ../main)
+target_compile_features(json_escape_test PRIVATE cxx_std_17)
+add_test(NAME json_escape_test COMMAND $<TARGET_FILE:json_escape_test>)
+
+add_executable(behaviour_codec_test behaviour_codec_test.cpp)
+target_include_directories(behaviour_codec_test PRIVATE ../main)
+target_compile_features(behaviour_codec_test PRIVATE cxx_std_17)
+add_test(NAME behaviour_codec_test COMMAND $<TARGET_FILE:behaviour_codec_test>)

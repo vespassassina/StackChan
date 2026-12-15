@@ -7,8 +7,11 @@
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/modifiers/idle_params.h>
+#include <stackchan/json/json_escape.h>
 #include <stackchan/sensors/light_state.h>
 #include <cmath>
+#include "local_api/local_api.h"
+#include "behaviour_store.h"
 #include <assets/assets.h>
 #include "hal.h"
 #include "board/hal_bridge.h"
@@ -24,6 +27,7 @@ static const std::string_view _tag = "HAL-MCP";
 void Hal::xiaozhi_mcp_init()
 {
     mclog::tagInfo(_tag, "init");
+    behaviour_store::load();
 
     // https://github.com/78/xiaozhi-esp32/blob/main/docs/mcp-usage.md
     auto& mcp_server = McpServer::GetInstance();
@@ -31,6 +35,8 @@ void Hal::xiaozhi_mcp_init()
     // System Prompt：
     // You can control the robot's head. Use get_yaw and get_pitch to sense current position. Use set_yaw for horizontal
     // movement and set_pitch for vertical movement. All angles are in degrees.
+
+    local_api::startIfEnabled();
 
     mclog::tagInfo(_tag, "add robot.get_head_angles tool");
     mcp_server.AddTool("self.robot.get_head_angles",
@@ -121,11 +127,11 @@ void Hal::xiaozhi_mcp_init()
         "self.robot.set_standby_behavior",
         "Tune how the robot 'looks alive' while idle (no conversation): small head moves, slow look-arounds, "
         "nods, brief facial expressions. Only the arguments you pass change; returns the current settings as JSON. "
-        "enabled: false = perfectly still. pace: 1 = normal, 2 = twice as often, 0.5 = half as often (0.25..4). "
+        "enabled: \"false\" = perfectly still, \"true\" = alive; leave it out to keep the current state. pace: 1 = normal, 2 = twice as often, 0.5 = half as often (0.25..4). "
         "Weights 0..100 set how likely each behaviour is relative to the others, 0 turns it off: look (small "
         "glances around), drift (tiny shifts), glance (quick peek), home (return to centre), look_around (slow wide "
-        "sweep), gestures (nod/think/meh), faces (brief happy or doubtful expression). Not saved over a reboot.",
-        PropertyList({Property("enabled", kPropertyTypeBoolean, true), Property("pace", kPropertyTypeString, std::string("")),
+        "sweep), gestures (nod/think/meh), faces (brief happy or doubtful expression).",
+        PropertyList({Property("enabled", kPropertyTypeString, std::string("")), Property("pace", kPropertyTypeString, std::string("")),
                       Property("look", kPropertyTypeInteger, -1, -1, 100),
                       Property("drift", kPropertyTypeInteger, -1, -1, 100),
                       Property("glance", kPropertyTypeInteger, -1, -1, 100),
@@ -136,7 +142,7 @@ void Hal::xiaozhi_mcp_init()
         [](const PropertyList& pr) -> ReturnValue {
             auto p = idleParams();
             auto has = [&](const char* k) { return pr[k].value<int>() >= 0; };
-            p.enabled = pr["enabled"].value<bool>();
+            applyEnabledArg(p, pr["enabled"].value<std::string>());
             auto pace = pr["pace"].value<std::string>();
             if (!pace.empty()) p.pace = clampPace(static_cast<float>(atof(pace.c_str())));
             if (has("look")) p.look = clampWeight(pr["look"].value<int>());
@@ -147,6 +153,7 @@ void Hal::xiaozhi_mcp_init()
             if (has("gestures")) p.gesture = clampWeight(pr["gestures"].value<int>());
             if (has("faces")) p.face = clampWeight(pr["faces"].value<int>());
             setIdleParams(p);
+            behaviour_store::save();
             char b[200];
             snprintf(b, sizeof b,
                      "{\"enabled\":%s,\"pace\":%.2f,\"look\":%d,\"drift\":%d,\"glance\":%d,\"home\":%d,"
@@ -180,7 +187,7 @@ void Hal::xiaozhi_mcp_init()
             const float mag = std::sqrt(ax * ax + ay * ay + az * az);
             const float tilt = mag > 0.2f ? std::acos(std::fmax(-1.0f, std::fmin(1.0f, az / mag))) * 57.2958f : 0.0f;
             auto f = stackchan::tracking::faceState();
-            auto ang = GetStackChan().motion().getCurrentAngles();
+            auto ang = [] { LvglLockGuard lock; return GetStackChan().motion().getCurrentAngles(); }();
             const float lux = roomLux.load();
             char b[300];
             snprintf(b, sizeof b,
@@ -258,10 +265,11 @@ void Hal::xiaozhi_mcp_init()
                            return std::string("{\"ok\":true}");
                        });
     mcp_server.AddTool("self.robot.set_auto_dim",
-                       "Turn the automatic screen dimming (by room light) on or off. Not persisted.",
+                       "Turn the automatic screen dimming (by room light) on or off.",
                        PropertyList({Property("enabled", kPropertyTypeBoolean, true)}),
                        [](const PropertyList& properties) -> ReturnValue {
                            stackchan::sensors::autoDimEnabled.store(properties["enabled"].value<bool>());
+                           behaviour_store::save();
                            return true;
                        });
     mcp_server.AddTool("self.robot.get_status",
@@ -383,9 +391,11 @@ void Hal::xiaozhi_mcp_init()
                            std::string result_json = "[";
                            for (size_t i = 0; i < reminders.size(); ++i) {
                                const auto& r = reminders[i];
-                               result_json +=
-                                   fmt::format(R"({{"id": {}, "duration_ms": {}, "message": "{}", "repeat": {}}})",
-                                               r.id, r.durationMs, r.message, r.repeat ? "true" : "false");
+                               result_json += fmt::format(R"({{"id": {}, "duration_ms": {}, "message": "{}", "repeat": {}}})", r.id,
+                                                          r.durationMs, stackchan::jsonEscape(r.message),
+                                                          r.repeat ? "true" : "false");
+                               result_json.insert(result_json.size() - 1,
+                                                  fmt::format(R"(, "remaining_s": {})", (r.remainingMs + 999) / 1000));
                                if (i < reminders.size() - 1) {
                                    result_json += ", ";
                                }
@@ -393,6 +403,30 @@ void Hal::xiaozhi_mcp_init()
                            result_json += "]";
                            mclog::tagInfo(_tag, "get_reminders result: {}", result_json);
                            return result_json;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.get_pomodoro, show_message tools");
+    mcp_server.AddTool("self.robot.get_pomodoro",
+                       "Pomodoro state: running, phase (Focus/Break/Long break), seconds left, finished focus blocks.",
+                       std::vector<Property>{}, [](const PropertyList&) -> ReturnValue {
+                           LvglLockGuard lock;
+                           auto st = stackchan::cards::pomodoroStatus();
+                           char b[120];
+                           snprintf(b, sizeof b, "{\"running\":%s,\"phase\":\"%s\",\"remaining_s\":%u,\"completed\":%d}",
+                                    st.phase[0] ? "true" : "false", st.phase, st.remainingSeconds, st.completed);
+                           return std::string(b);
+                       });
+    mcp_server.AddTool("self.robot.show_message",
+                       "Show a short text on the robot's screen for a few seconds (a banner). Use it for things worth "
+                       "seeing, not hearing: a result, a number, a link name. text is cut at 120 characters; seconds 1..30.",
+                       PropertyList({Property("text", kPropertyTypeString),
+                                     Property("seconds", kPropertyTypeInteger, 4, 1, 30)}),
+                       [](const PropertyList& pr) -> ReturnValue {
+                           auto text = pr["text"].value<std::string>();
+                           if (text.size() > 120) text.resize(120);
+                           LvglLockGuard lock;
+                           view::pop_a_toast(text, view::ToastType::Info, pr["seconds"].value<int>() * 1000u);
+                           return true;
                        });
 
     mclog::tagInfo(_tag, "add robot.stop_reminder tool");

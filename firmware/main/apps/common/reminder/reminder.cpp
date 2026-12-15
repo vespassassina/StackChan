@@ -76,8 +76,10 @@ public:
     {
         std::vector<tools::ReminderInfo_t> result;
         result.reserve(_reminders.size());
+        const uint32_t now = GetHAL().millis();
         for (const auto& r : _reminders) {
-            result.push_back({r.id, r.duration, r.message, r.repeat});
+            const uint32_t left = r.triggerAt > now ? r.triggerAt - now : 0;
+            result.push_back({r.id, r.duration, r.message, r.repeat, left});
         }
         return result;
     }

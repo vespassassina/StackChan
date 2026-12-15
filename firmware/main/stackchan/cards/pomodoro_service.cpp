@@ -77,4 +77,10 @@ void pomodoroTick()
     }
 }
 
+PomodoroStatus pomodoroStatus()
+{
+    if (!_pomodoro.running()) return {"", 0, 0};
+    return {phaseName(_pomodoro.phase()), _pomodoro.remainingSeconds(GetHAL().millis()), _pomodoro.completed()};
+}
+
 }  // namespace stackchan::cards

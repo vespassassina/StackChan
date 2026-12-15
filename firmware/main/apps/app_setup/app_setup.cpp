@@ -138,6 +138,22 @@ void AppSetup::onOpen()
             },
         },
         {
+            "Behaviour",
+            {{"Standby & screen",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<BehaviourWorker>();
+              }}},
+        },
+        {
+            "Network API",
+            {{"Local API",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<LocalApiWorker>();
+              }}},
+        },
+        {
             "Apps",
             {{"App visibility",
               [&]() {

@@ -11,6 +11,7 @@
 #include <uitk/short_namespace.hpp>
 #include <stackchan/stackchan.h>
 #include <assets/assets.h>
+#include <stackchan/events/wake.h>
 #include <string_view>
 #include <memory>
 
@@ -65,7 +66,10 @@ public:
         _btn_ok->label().setTextFont(&lv_font_montserrat_20);
         _btn_ok->label().setTextColor(lv_color_hex(0x26206A));
         _btn_ok->label().setText("OK");
-        _btn_ok->onClick().connect([this]() { requestDestroy(); });
+        _btn_ok->onClick().connect([this]() {
+            stackchan::events::stopAlarm();  // OK on the card silences the ring too
+            requestDestroy();
+        });
     }
 
     ~ReminderView()

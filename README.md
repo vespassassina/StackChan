@@ -83,3 +83,14 @@ Only AI.AGENT shows in the launcher. Avatar, Dance, ESPNOW remote, Ezdata and Ap
 ### Pomodoro
 
 MCP tool `self.robot.pomodoro` (`action`: start or stop). 25 min focus, 5 min break, 15 min after every 4th focus. A countdown shows at the bottom; each change shows a reminder card with a sound.
+
+## Local API
+
+Off by default. Setup > Network API > Local API switches it on and shows a 4-character token.
+
+```bash
+curl -s -X POST http://<robot-ip>:8080/mcp -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+Needs the AI agent running (503 otherwise). `initialize` and `self.camera.take_photo` are blocked. Five wrong tokens lock it for a while (429).

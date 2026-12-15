@@ -22,5 +22,16 @@ int main()
     expect(clampWeight(-5) == 0 && clampWeight(500) == 100, "weight clamped");
     expect(scaledInterval(20000, 2.0f) == 10000, "pace 2 halves the wait");
     expect(scaledInterval(3000, 4.0f) == 2000, "floor 2 s");
+    IdleParams q;
+    q.enabled = false;
+    applyEnabledArg(q, "");
+    expect(!q.enabled, "empty arg leaves standby off");
+    applyEnabledArg(q, "on");
+    expect(q.enabled, "on enables");
+    applyEnabledArg(q, "off");
+    expect(!q.enabled, "off disables");
+    applyEnabledArg(q, "true");
+    applyEnabledArg(q, "nonsense");
+    expect(q.enabled, "unknown value changes nothing");
     std::cout << "ok\n";
 }
