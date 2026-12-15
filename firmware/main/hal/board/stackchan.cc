@@ -735,7 +735,8 @@ public:
         if (level != PowerSaveLevel::LOW_POWER) {
             power_save_timer_->WakeUp();
         }
-        WifiBoard::SetPowerSaveLevel(level);
+        // MAX_MODEM delays inbound packets and stalled MQTT/WebSocket; never go below BALANCED (MIN_MODEM).
+        WifiBoard::SetPowerSaveLevel(level == PowerSaveLevel::LOW_POWER ? PowerSaveLevel::BALANCED : level);
     }
 
     virtual Backlight* GetBacklight() override
