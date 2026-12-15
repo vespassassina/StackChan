@@ -100,6 +100,11 @@ target_include_directories(detection_filter_test PRIVATE ../main)
 target_compile_features(detection_filter_test PRIVATE cxx_std_17)
 add_test(NAME detection_filter_test COMMAND $<TARGET_FILE:detection_filter_test>)
 
+add_executable(glance_plan_test glance_plan_test.cpp)
+target_include_directories(glance_plan_test PRIVATE ../main)
+target_compile_features(glance_plan_test PRIVATE cxx_std_17)
+add_test(NAME glance_plan_test COMMAND $<TARGET_FILE:glance_plan_test>)
+
 add_executable(alarm_test alarm_test.cpp)
 target_include_directories(alarm_test PRIVATE ../main)
 target_compile_features(alarm_test PRIVATE cxx_std_17)

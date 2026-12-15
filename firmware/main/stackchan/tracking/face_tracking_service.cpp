@@ -3,6 +3,7 @@
 #include "detection_filter.h"
 #include "frame_convert.h"
 #include "scan_plan.h"
+#include "glance_plan.h"
 #include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
@@ -79,6 +80,9 @@ static void task(void*)
         detector.set_score_thr(0.5f, 1);
         FaceTracker tracker;
         DetectionFilter filter;
+        GlancePlanner glance;
+        bool glancing = false;
+        int glanceYaw = 0, glancePitch = 0;
         bool tuned = false;
         int64_t last = esp_timer_get_time();
         int64_t searchStart = last;  // boot: look around for a face first
@@ -217,7 +221,20 @@ static void task(void*)
                     ESP_LOGI(TAG, "track off=%.2f,%.2f cur=%d,%d delta=%d,%d -> %d,%d", ex, ey, m.getCurrentYawAngle(),
                              m.getCurrentPitchAngle(), (int)out.yawDelta, (int)out.pitchDelta, yaw, pitch);
                 }
+                int gy = 0, gp = 0;
+                if (glance.update(now, true, interacting, gy, gp)) {
+                    // Offset from the pose at glance start, not from the moving head.
+                    if (!glancing) { glancing = true; glanceYaw = m.getCurrentYawAngle(); glancePitch = m.getCurrentPitchAngle(); }
+                    yaw   = std::clamp(glanceYaw + gy, kYawMin, kYawMax);
+                    pitch = std::clamp(glancePitch + gp, kPitchMin, kPitchMax);
+                } else {
+                    glancing = false;
+                }
                 m.moveWithSpeed(yaw, pitch, kSpeed);
+            } else {
+                int gy, gp;
+                glance.update(now, false, interacting, gy, gp);
+                glancing = false;
             }
         }
     }
