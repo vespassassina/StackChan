@@ -3,7 +3,12 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/events/alarm.h>
+#include <stackchan/events/wake.h>
 #include "hal.h"
+#include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/leds/led_driver.h>
+#include <stackchan/sensors/light_state.h>
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
@@ -38,6 +43,7 @@ void Hal::init()
     io_expander_init();
     rtc_init();
     imu_init();
+    light_init();
     servo_init();
     lvgl_init();
 }
@@ -51,6 +57,7 @@ void Hal::init()
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_timer.h>
+#include <esp_random.h>
 #include <esp_mac.h>
 
 void Hal::delay(std::uint32_t ms)
@@ -166,6 +173,7 @@ static void _update_night_mode()
     const bool night = stackchan::motion::isNight(tm_local.tm_hour, tm_local.tm_min);
     if (night == in_night) return;
     in_night = night;
+    stackchan::sensors::nightActive.store(night);
 
     if (night) {
         saved_level = GetHAL().getBackLightBrightness();
@@ -178,6 +186,89 @@ static void _update_night_mode()
         mclog::tagInfo(_tag, "night mode off");
     }
 }
+
+static uint32_t s_hello_at = 0;  // boot hello is delayed so the audio does not glitch under boot load
+
+namespace stackchan::events {
+
+static Alarm g_alarm;
+static Cooldown g_greet(60000);
+
+void startAlarm()
+{
+    g_alarm.start(GetHAL().millis());
+    stackchan::leds::setAlarm(true);
+}
+
+void stopAlarm()
+{
+    g_alarm.stop();
+    stackchan::leds::setAlarm(false);
+}
+
+static void greet()
+{
+    if (!hal_bridge::is_xiaozhi_idle()) return;
+    if (!g_greet.allow(GetHAL().millis())) return;
+    stackchan::leds::playRainbow();
+    hal_bridge::app_wake();  // starts listening; plays the wake-word "wowoop" itself
+}
+
+void onTouch()
+{
+    if (g_alarm.ringing(GetHAL().millis())) {
+        stopAlarm();
+        return;
+    }
+    stackchan::leds::playCue(stackchan::leds::Cue::Touch);
+    if (!hal_bridge::is_xiaozhi_idle()) {
+        // Mid-conversation: cuts the agent's speech and tells it.
+        static Cooldown touchOnce(3000);
+        if (touchOnce.allow(GetHAL().millis()))
+            hal_bridge::app_notify_agent("The user just touched you.");
+        return;
+    }
+    greet();
+}
+
+void onPet()
+{
+    static Cooldown once(3000);
+    if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
+    {
+        stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
+        if (!hal_bridge::is_xiaozhi_idle())
+            hal_bridge::app_notify_agent("The user is cuddling and petting you.");
+    }
+}
+
+void onHandNear()
+{
+    if (g_alarm.ringing(GetHAL().millis())) {
+        stopAlarm();
+        return;
+    }
+    if (!hal_bridge::is_xiaozhi_idle()) {
+        // Mid-conversation: acknowledge and let the agent react.
+        static Cooldown waveOnce(8000);
+        if (waveOnce.allow(GetHAL().millis())) {
+            stackchan::leds::playCue(stackchan::leds::Cue::Wave);
+            hal_bridge::app_notify_agent("The user just waved at you.");
+        }
+        return;
+    }
+    greet();
+}
+
+// Called from the update loop: repeat the sound, clear the LEDs at timeout.
+static void alarmTick()
+{
+    const uint32_t now = GetHAL().millis();
+    if (g_alarm.chime(now)) hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+    if (!g_alarm.ringing(now)) stackchan::leds::setAlarm(false);
+}
+
+}  // namespace stackchan::events
 
 static void _stackchan_update_task(void* param)
 {
@@ -195,6 +286,8 @@ static void _stackchan_update_task(void* param)
         }
 
         GetStackChan().update();
+        stackchan::leds::tick();
+        stackchan::events::alarmTick();
         stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {
@@ -207,6 +300,13 @@ static void _stackchan_update_task(void* param)
             view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
             view::create_status_bar(0x81DBBD, 0x134233);
             is_setup_done = true;
+            // Ready: rainbow and a hello.
+            stackchan::leds::playRainbow();
+            s_hello_at = GetHAL().millis() + 4000;  // let boot load settle: audio glitched under it
+        }
+        if (s_hello_at && GetHAL().millis() >= s_hello_at) {
+            s_hello_at = 0;
+            hal_bridge::app_play_sound(OGG_HI);
         }
 
         view::update_home_indicator();
@@ -223,6 +323,9 @@ void Hal::startXiaozhi()
     motion.setAutoAngleSyncEnabled(true);
     motion.setAutoTorqueReleaseEnabled(true);
 
+    // Face tracking is on by default; the MCP tool self.robot.track_face stops it.
+    stackchan::tracking::setFaceTracking(true);
+
     // Setup reminder handler
     tools::on_reminder_triggered().clear();
     tools::on_reminder_triggered().connect([](int id, std::string_view msg) {
@@ -232,7 +335,7 @@ void Hal::startXiaozhi()
             auto& avatar = GetStackChan().avatar();
             avatar.addDecorator(std::make_unique<view::ReminderView>(lv_screen_active(), msg));
         }
-        hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+        stackchan::events::startAlarm();
     });
 
     // IMU reactions: pick-up, tilt and shake (see stackchan/motion/imu_pose.h)
@@ -248,6 +351,7 @@ void Hal::startXiaozhi()
         if (reaction.cancelReminders) {
             for (auto& r : tools::get_active_reminders()) {
                 mclog::tagInfo(_tag, "shake cancels reminder {}", r.id);
+                stackchan::events::stopAlarm();
                 tools::stop_reminder(r.id);
             }
         }

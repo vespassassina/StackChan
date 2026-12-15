@@ -1,5 +1,5 @@
 diff --git a/main/application.cc b/main/application.cc
-index 31de205..cec5df8 100644
+index 31de205..0aaa65c 100644
 --- a/main/application.cc
 +++ b/main/application.cc
 @@ -1,4 +1,5 @@
@@ -8,7 +8,7 @@ index 31de205..cec5df8 100644
  #include "assets.h"
  #include "assets/lang_config.h"
  #include "audio_codec.h"
-@@ -442,6 +443,7 @@ void Application::CheckAssetsVersion() {
+@@ -442,13 +443,13 @@ void Application::CheckAssetsVersion() {
  void Application::CheckNewVersion() {
      const int MAX_RETRY = 10;
      int retry_count = 0;
@@ -16,7 +16,25 @@ index 31de205..cec5df8 100644
      int retry_delay = 10;  // Initial retry delay in seconds
  
      auto& board = Board::GetInstance();
-@@ -499,15 +501,18 @@ void Application::CheckNewVersion() {
+     while (true) {
+         auto display = board.GetDisplay();
+-        display->SetStatus(Lang::Strings::CHECKING_NEW_VERSION);
+-
++        // Self-built firmware: the call is kept only for the server config it returns.
+         auto check = ota_->CheckVersion();
+         if (!check) {
+             retry_count++;
+@@ -491,23 +492,24 @@ void Application::CheckNewVersion() {
+         retry_delay = 10;  // Reset retry delay
+ 
+         if (ota_->HasNewVersion()) {
+-            if (UpgradeFirmware(ota_->GetFirmwareUrl(), ota_->GetFirmwareVersion())) {
+-                return;  // This line will never be reached after reboot
+-            }
+-            // If upgrade failed, continue to normal operation
++            // Never self-update: the vendor build would replace this firmware.
++            ESP_LOGW(TAG, "Vendor offers %s; ignored (custom firmware)", ota_->GetFirmwareVersion().c_str());
+         }
  
          // No new version, mark the current version as valid
          ota_->MarkCurrentVersionValid();
@@ -39,7 +57,7 @@ index 31de205..cec5df8 100644
          }
  
          // This will block the loop until the activation is done or timeout
-@@ -535,7 +540,12 @@ void Application::InitializeProtocol() {
+@@ -535,7 +537,12 @@ void Application::InitializeProtocol() {
  
      display->SetStatus(Lang::Strings::LOADING_PROTOCOL);
  
@@ -53,7 +71,7 @@ index 31de205..cec5df8 100644
          protocol_ = std::make_unique<MqttProtocol>();
      } else if (ota_->HasWebsocketConfig()) {
          protocol_ = std::make_unique<WebsocketProtocol>();
-@@ -547,13 +557,20 @@ void Application::InitializeProtocol() {
+@@ -547,13 +554,20 @@ void Application::InitializeProtocol() {
      protocol_->OnConnected([this]() { DismissAlert(); });
  
      protocol_->OnNetworkError([this](const std::string& message) {
@@ -77,7 +95,7 @@ index 31de205..cec5df8 100644
          }
      });
  
-@@ -568,6 +585,9 @@ void Application::InitializeProtocol() {
+@@ -568,6 +582,9 @@ void Application::InitializeProtocol() {
      });
  
      protocol_->OnAudioChannelClosed([this, &board]() {
@@ -87,7 +105,7 @@ index 31de205..cec5df8 100644
          board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
          Schedule([this]() {
              auto display = Board::GetInstance().GetDisplay();
-@@ -622,11 +642,17 @@ void Application::InitializeProtocol() {
+@@ -622,11 +639,17 @@ void Application::InitializeProtocol() {
                  return;
              }
              if (strcmp(state->valuestring, "start") == 0) {
@@ -105,7 +123,7 @@ index 31de205..cec5df8 100644
                  Schedule([this]() {
                      if (GetDeviceState() == kDeviceStateSpeaking) {
                          if (listening_mode_ == kListeningModeManualStop) {
-@@ -725,30 +751,6 @@ void Application::InitializeProtocol() {
+@@ -725,30 +748,6 @@ void Application::InitializeProtocol() {
      protocol_->Start();
  }
  
@@ -136,7 +154,7 @@ index 31de205..cec5df8 100644
  void Application::Alert(const char* status, const char* message, const char* emotion,
                          const std::string_view& sound) {
      ESP_LOGW(TAG, "Alert [%s] %s: %s", emotion, status, message);
-@@ -833,6 +835,7 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
+@@ -833,6 +832,7 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
          if (!protocol_->OpenAudioChannel()) {
              // Return to idle so the device is not stuck in the connecting
              // state (not every failure path reports a network error)
@@ -144,7 +162,7 @@ index 31de205..cec5df8 100644
              SetDeviceState(kDeviceStateIdle);
              return;
          }
-@@ -970,6 +973,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
+@@ -970,6 +970,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
              // Return to idle so the device is not stuck in the connecting
              // state (not every failure path reports a network error), and
              // wake word detection is re-enabled by the idle state handler.
@@ -152,7 +170,7 @@ index 31de205..cec5df8 100644
              SetDeviceState(kDeviceStateIdle);
              return;
          }
-@@ -1173,6 +1177,9 @@ void Application::Schedule(std::function<void()>&& callback) {
+@@ -1173,6 +1174,9 @@ void Application::Schedule(std::function<void()>&& callback) {
  }
  
  void Application::AbortSpeaking(AbortReason reason) {
@@ -367,35 +385,6 @@ index 7f7582b..b3dabb2 100644
      if (!IsPlaybackDrainedLocked() || playback_drained_notified_) {
          return false;
      }
-diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
-index 3823d10..ffe1657 100644
---- a/main/audio/engines/afe_audio_engine.cc
-+++ b/main/audio/engines/afe_audio_engine.cc
-@@ -219,14 +219,22 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
-         return false;
-     }
- 
--    processing_task_ = xTaskCreateStatic(
-+    // Like the Opus task, this task uses the FPU and would otherwise be pinned to
-+    // whichever core it first runs on. Core 0 is already loaded by audio_input,
-+    // so keep the fetch side (VAD and WakeNet) on core 1.
-+#if CONFIG_FREERTOS_UNICORE
-+    const BaseType_t processing_task_core = tskNO_AFFINITY;
-+#else
-+    const BaseType_t processing_task_core = 1;
-+#endif
-+    processing_task_ = xTaskCreateStaticPinnedToCore(
-         [](void* arg) {
-             auto* engine = static_cast<AfeAudioEngine*>(arg);
-             engine->ProcessingTask();
-             vTaskDelete(nullptr);
-         },
-         "audio_afe", kProcessingTaskStackSize, this, 3, processing_task_stack_,
--        processing_task_buffer_);
-+        processing_task_buffer_, processing_task_core);
-     if (processing_task_ == nullptr) {
-         ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
-                  heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
 diff --git a/main/audio/audio_service.h b/main/audio/audio_service.h
 index f8b510f..65aa31d 100644
 --- a/main/audio/audio_service.h
@@ -445,6 +434,35 @@ index f8b510f..65aa31d 100644
  };
  
  #endif
+diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
+index 3823d10..ffe1657 100644
+--- a/main/audio/engines/afe_audio_engine.cc
++++ b/main/audio/engines/afe_audio_engine.cc
+@@ -219,14 +219,22 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+         return false;
+     }
+ 
+-    processing_task_ = xTaskCreateStatic(
++    // Like the Opus task, this task uses the FPU and would otherwise be pinned to
++    // whichever core it first runs on. Core 0 is already loaded by audio_input,
++    // so keep the fetch side (VAD and WakeNet) on core 1.
++#if CONFIG_FREERTOS_UNICORE
++    const BaseType_t processing_task_core = tskNO_AFFINITY;
++#else
++    const BaseType_t processing_task_core = 1;
++#endif
++    processing_task_ = xTaskCreateStaticPinnedToCore(
+         [](void* arg) {
+             auto* engine = static_cast<AfeAudioEngine*>(arg);
+             engine->ProcessingTask();
+             vTaskDelete(nullptr);
+         },
+         "audio_afe", kProcessingTaskStackSize, this, 3, processing_task_stack_,
+-        processing_task_buffer_);
++        processing_task_buffer_, processing_task_core);
+     if (processing_task_ == nullptr) {
+         ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
+                  heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
 diff --git a/main/boards/common/esp_video.cc b/main/boards/common/esp_video.cc
 index 2f31a49..4cf6f63 100644
 --- a/main/boards/common/esp_video.cc
@@ -897,46 +915,6 @@ index 4b034b4..1028e73 100644
      virtual ~CoreS3AudioCodec();
  
      virtual void SetOutputVolume(int volume) override;
-diff --git a/main/protocols/mqtt_protocol.cc b/main/protocols/mqtt_protocol.cc
-index 75c4209..65d8caf 100644
---- a/main/protocols/mqtt_protocol.cc
-+++ b/main/protocols/mqtt_protocol.cc
-@@ -360,6 +360,9 @@ bool MqttProtocol::OpenAudioChannel() {
-             if (sequence <= remote_sequence_) {
-                 return;
-             }
-+#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
-+            packet->missing_before = sequence - remote_sequence_ - 1;
-+#endif
-             remote_sequence_ = sequence;
-         }
-         last_incoming_time_ = std::chrono::steady_clock::now();
-diff --git a/main/protocols/protocol.h b/main/protocols/protocol.h
-index cfa0dd2..c0f4455 100644
---- a/main/protocols/protocol.h
-+++ b/main/protocols/protocol.h
-@@ -1,6 +1,10 @@
- #ifndef PROTOCOL_H
- #define PROTOCOL_H
- 
-+#ifdef ESP_PLATFORM
-+#include "sdkconfig.h"
-+#endif
-+
- #include <cJSON.h>
- #include <chrono>
- #include <functional>
-@@ -13,6 +17,10 @@ struct AudioStreamPacket {
-     uint32_t timestamp = 0;
-     uint32_t playback_id = 0;
-     uint32_t media_position_ms = 0;
-+#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
-+    uint32_t missing_before = UINT32_MAX;  // WebSocket has no sequence field.
-+    uint32_t reply_id = 0;                 // Assigned only to incoming TTS audio.
-+#endif
-     std::vector<uint8_t> payload;
- };
- 
 diff --git a/main/ota.cc b/main/ota.cc
 index 124d333..5d0c002 100644
 --- a/main/ota.cc
@@ -997,3 +975,43 @@ index eda3fd7..ce17ee5 100644
      bool has_serial_number_ = false;
      bool has_activation_challenge_ = false;
      std::string current_version_;
+diff --git a/main/protocols/mqtt_protocol.cc b/main/protocols/mqtt_protocol.cc
+index 75c4209..65d8caf 100644
+--- a/main/protocols/mqtt_protocol.cc
++++ b/main/protocols/mqtt_protocol.cc
+@@ -360,6 +360,9 @@ bool MqttProtocol::OpenAudioChannel() {
+             if (sequence <= remote_sequence_) {
+                 return;
+             }
++#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
++            packet->missing_before = sequence - remote_sequence_ - 1;
++#endif
+             remote_sequence_ = sequence;
+         }
+         last_incoming_time_ = std::chrono::steady_clock::now();
+diff --git a/main/protocols/protocol.h b/main/protocols/protocol.h
+index cfa0dd2..c0f4455 100644
+--- a/main/protocols/protocol.h
++++ b/main/protocols/protocol.h
+@@ -1,6 +1,10 @@
+ #ifndef PROTOCOL_H
+ #define PROTOCOL_H
+ 
++#ifdef ESP_PLATFORM
++#include "sdkconfig.h"
++#endif
++
+ #include <cJSON.h>
+ #include <chrono>
+ #include <functional>
+@@ -13,6 +17,10 @@ struct AudioStreamPacket {
+     uint32_t timestamp = 0;
+     uint32_t playback_id = 0;
+     uint32_t media_position_ms = 0;
++#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
++    uint32_t missing_before = UINT32_MAX;  // WebSocket has no sequence field.
++    uint32_t reply_id = 0;                 // Assigned only to incoming TTS audio.
++#endif
+     std::vector<uint8_t> payload;
+ };
+ 

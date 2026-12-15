@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "stackchan_display.h"
+#include <stackchan/leds/led_driver.h>
 #include <esp_log.h>
 #include <esp_err.h>
 #include <esp_lvgl_port.h>
@@ -332,6 +333,19 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     auto& avatar = stackchan.avatar();
 
+    {
+        using stackchan::leds::Mood;
+        Mood mood = Mood::Neutral;
+        if (strcmp(emotion, "happy") == 0 || strcmp(emotion, "laughing") == 0) mood = Mood::Happy;
+        else if (strcmp(emotion, "angry") == 0) mood = Mood::Angry;
+        else if (strcmp(emotion, "sad") == 0 || strcmp(emotion, "crying") == 0) mood = Mood::Sad;
+        else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
+        else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
+        stackchan::leds::setMood(mood);
+        // "thinking" is sent once the question is heard and until the answer starts.
+        if (strcmp(emotion, "thinking") == 0) stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);
+    }
+
     // Map emotion string to stackchan::Emotion
     if (strcmp(emotion, "neutral") == 0) {
         avatar.setEmotion(Emotion::Neutral);
@@ -347,7 +361,7 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         avatar.setEmotion(Emotion::Sad);
     } else if (strcmp(emotion, "sleepy") == 0) {
         avatar.setEmotion(Emotion::Sleepy);
-        avatar.setSpeech("Zzz…");
+        if (hal_bridge::subtitles_enabled()) avatar.setSpeech("Zzz…");  // callouts only when enabled in settings
         is_sleeping_ = true;
         // avatar.mouth().setWeight(10);
 
@@ -377,7 +391,8 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
     static uint32_t last_gesture_ms = 0;
     const uint32_t now_ms           = GetHAL().millis();
     const bool gesture_cooled       = last_gesture_ms == 0 || now_ms - last_gesture_ms > 20000;
-    if (!is_sleeping_ && gesture_cooled && motion::gestureForEmotion(emotion, gesture) &&
+    // "thinking" is the heard-you cue: no head move, it would block a "Sure" nod a second later.
+    if (!is_sleeping_ && gesture_cooled && strcmp(emotion, "thinking") != 0 && motion::gestureForEmotion(emotion, gesture) &&
         GestureModifier::tryBegin()) {
         last_gesture_ms = now_ms;
         stackchan.addModifier(std::make_unique<GestureModifier>(gesture));
@@ -390,8 +405,44 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
     }
 }
 
+static int g_subtitles = -1;  // -1 = not loaded yet
+
+bool hal_bridge::subtitles_enabled()
+{
+    if (g_subtitles < 0) {
+        Settings s("display", false);
+        g_subtitles = s.GetInt("subtitles", 0) ? 1 : 0;
+    }
+    return g_subtitles == 1;
+}
+
+void hal_bridge::set_subtitles(bool on)
+{
+    Settings s("display", true);
+    s.SetInt("subtitles", on ? 1 : 0);
+    g_subtitles = on ? 1 : 0;
+    if (!on) {
+        auto& sc = GetStackChan();
+        if (sc.hasAvatar()) sc.avatar().clearSpeech();
+    }
+}
+
 void StackChanAvatarDisplay::SetChatMessage(const char* role, const char* content)
 {
+    // "Yes..." nods, "No..." shakes, "Maybe..." shrugs, even if the agent did not ask for it.
+    if (role && content && strcmp(role, "assistant") == 0 && !is_sleeping_ && GetStackChan().hasAvatar()) {
+        static uint32_t last_reply_gesture_ms = 0;
+        const uint32_t t                      = GetHAL().millis();
+        motion::Gesture g;
+        if ((last_reply_gesture_ms == 0 || t - last_reply_gesture_ms > 3000) && motion::gestureForReply(content, g) &&
+            GestureModifier::tryBegin()) {
+            last_reply_gesture_ms = t;
+            DisplayLockGuard lock(this);
+            GetStackChan().addModifier(std::make_unique<GestureModifier>(g));
+        }
+    }
+
+    if (!hal_bridge::subtitles_enabled()) return;
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!", role, content);
     }
@@ -480,6 +531,7 @@ void StackChanAvatarDisplay::SetTheme(Theme* theme)
 #include <hal/board/hal_bridge.h>
 static bool _is_xiaozhi_ready = false;
 static bool _is_xiaozhi_idle  = false;
+static bool s_interacted = false;  // a conversation ran since the last idle
 bool hal_bridge::is_xiaozhi_ready()
 {
     return _is_xiaozhi_ready;
@@ -507,6 +559,20 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     bool is_idle      = false;
     bool is_listening = false;
 
+    {
+        // Any interaction starting (wake word, double tap) flashes yellow twice.
+        static bool s_was_listening = false;
+        const bool now_listening    = strcmp(status, Lang::Strings::LISTENING) == 0;
+        if (now_listening && !s_was_listening) stackchan::leds::playCue(stackchan::leds::Cue::Interact);
+        if (now_listening) s_interacted = true;
+        s_was_listening = now_listening;
+    }
+    if (strcmp(status, Lang::Strings::OTA_UPGRADE) == 0) stackchan::leds::setSweep(true);
+
+    if (strcmp(status, Lang::Strings::ERROR) == 0) {
+        stackchan::leds::playCue(stackchan::leds::Cue::Error);
+    }
+
     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
         if (speaking_modifier_id_ >= 0) {
             // Start speaking
@@ -515,8 +581,8 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             speaking_modifier_id_ = -1;
         }
 
-        GetHAL().setRgbColor(0, 0, 50, 0);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Listening);
+        avatar.setSpeech("");  // drop the stale "Connecting..." text
 
     } else if (strcmp(status, Lang::Strings::STANDBY) == 0) {
         _is_xiaozhi_ready = true;
@@ -530,21 +596,27 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
 
         is_idle = true;
 
-        GetHAL().setRgbColor(0, 0, 0, 0);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Idle);
 
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
+        SpeakingModifier::activityProbe = &hal_bridge::audio_output_active;
         if (speaking_modifier_id_ < 0) {
             speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 180, false));
         }
 
-        GetHAL().setRgbColor(0, 0, 0, 50);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Speaking);
+        avatar.setSpeech("");
     } else {
-        avatar.setSpeech(status);
+        if (strcmp(status, Lang::Strings::CONNECTING) == 0) {
+            stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);
+        }
+        avatar.setSpeech(hal_bridge::subtitles_enabled() ? status : "");
     }
 
     if (is_idle) {
+        IdleMotionModifier::gestureHook = [](motion::Gesture g) {
+            if (GestureModifier::tryBegin()) GetStackChan().addModifier(std::make_unique<GestureModifier>(g));
+        };
         // Start idle motion
         ESP_LOGW(TAG, "Start idle motion");
         if (idle_motion_modifier_id_ < 0) {
@@ -554,6 +626,11 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             idle_expression_modifier_id_ = stackchan.addModifier(std::make_unique<IdleExpressionModifier>());
         }
 
+        // Interaction over: the downward twin of the wake-word popup.
+        if (s_interacted) {
+            s_interacted = false;
+            hal_bridge::app_play_popdown();
+        }
         _is_xiaozhi_idle = true;
     } else {
         // Stop idle motion

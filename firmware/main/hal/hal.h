@@ -20,7 +20,18 @@
  * @brief
  *
  */
-enum class HeadPetGesture { None, Press, Release, SwipeForward, SwipeBackward };
+enum class HeadPetGesture {
+    None,
+    Press,
+    Release,
+    SwipeForward,
+    SwipeBackward,
+    Tap,
+    DoubleTap,
+    LongPress,
+    DoubleSwipeForward,
+    DoubleSwipeBackward
+};
 
 /**
  * @brief
@@ -119,7 +130,7 @@ struct XiaozhiConfig_t {
     uint32_t idleShutdownTimeSeconds = 600;
     bool allowShutdownWhenCharging   = false;
     uint8_t idleRandomMovementLevel  = 2;
-    bool startAiAgentOnBoot          = false;
+    bool startAiAgentOnBoot          = true;
 };
 
 /**
@@ -315,6 +326,7 @@ private:
     void head_touch_init();
     void io_expander_init();
     void imu_init();
+    void light_init();
     void rtc_init();
 };
 

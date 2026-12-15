@@ -1,0 +1,63 @@
+// Pure LED mood renderer: (phase, mood, time) -> 12 RGB values.
+// Left strip is 0..5, right strip 6..11; both show the same frame (mirrored).
+#pragma once
+#include <cstdint>
+
+namespace stackchan::leds {
+
+constexpr int kLedCount     = 12;
+constexpr int kStripCount   = 6;
+constexpr uint8_t kMaxLevel = 90;  // eyes are close to these; keep them soft
+
+enum class Phase : uint8_t { Idle, Listening, Thinking, Speaking, Count };
+enum class Mood : uint8_t { Neutral, Happy, Angry, Sad, Doubt, Sleepy, Count };
+
+struct Rgb {
+    uint8_t r = 0, g = 0, b = 0;
+};
+
+struct Frame {
+    Rgb led[kLedCount];
+};
+
+struct State {
+    Phase phase = Phase::Idle;
+    Mood mood   = Mood::Neutral;
+};
+
+Frame render(const State& s, uint32_t t_ms);
+
+struct Battery {
+    uint8_t level = 100;  // percent
+    bool charging = false;
+};
+
+// Idle-time battery cue. since_change_ms: time since plug/unplug.
+// Plugged in: a green glow for 8 s, then dark (no night light).
+// Low and unplugged: a short red pulse every 6 s.
+Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms);
+
+// Boot greeting: a rainbow that runs along both strips for kRainbowMs, then dark.
+constexpr uint32_t kRainbowMs = 1800;
+Frame renderRainbow(uint32_t t_ms);
+
+// One-shot cues. Found: yellow x2. Error: red x2. LowBattery: quick orange x3. Touch: one white blink.
+enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle, Interact, Wave };  // Interact: blue x2 fast. Wave: white x2 fast.
+uint32_t cueDurationMs(Cue c);
+Frame renderCue(Cue c, uint32_t t_ms);
+constexpr uint32_t kFlashMs = 750;  // Found
+Frame renderFlash(uint32_t t_ms);
+// Timer / reminder alarm: white double blink, repeats until stopped.
+constexpr uint32_t kSweepPeriodMs = 1400;
+Frame renderSweep(uint32_t t_ms);  // white comet running back and forth on both sides (firmware update)
+constexpr uint32_t kAlarmPeriodMs = 1200;
+Frame renderAlarm(uint32_t t_ms);
+// Interaction on: a steady blue pulse.
+Frame renderInteract(uint32_t t_ms);
+// Search: yellow breathing while the robot looks for a face.
+Frame renderSearch(uint32_t t_ms);
+// Standby: a very slow, soft blue pulse when nothing else is going on.
+constexpr uint32_t kStandbyPeriodMs = 8000;
+Frame renderStandby(uint32_t t_ms);
+
+}  // namespace stackchan::leds

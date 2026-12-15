@@ -3,7 +3,10 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/touch/gesture_recognizer.h>
 #include "hal.h"
+#include <stackchan/events/wake.h>
 #include "drivers/Si12T/Si12T.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
@@ -12,108 +15,22 @@
 
 static const std::string_view _tag = "HAL-HeadTouch";
 
-// 触摸状态
-enum class TouchState { IDLE, TOUCHED, SWIPING };
-
-// 配置参数
-struct TouchConfig {
-    uint8_t touch_threshold = 1;
-    int16_t swipe_threshold = 40;  // 使用百分比，范围-100到100
-};
-
-// 触摸数据
-struct TouchData {
-    uint8_t intensity[3];
-    uint32_t timestamp;
-
-    // 计算位置（返回-100到100的整数）
-    int16_t get_position() const
-    {
-        uint16_t total = intensity[0] + intensity[1] + intensity[2];
-        if (total == 0) return 0;
-
-        int32_t weighted = intensity[0] * (-100) + intensity[1] * 0 + intensity[2] * 100;
-        return static_cast<int16_t>(weighted / total);
+static HeadPetGesture _to_hal(stackchan::touch::Gesture g)
+{
+    using G = stackchan::touch::Gesture;
+    switch (g) {
+        case G::Press: return HeadPetGesture::Press;
+        case G::Release: return HeadPetGesture::Release;
+        case G::SwipeForward: return HeadPetGesture::SwipeForward;
+        case G::SwipeBackward: return HeadPetGesture::SwipeBackward;
+        case G::Tap: return HeadPetGesture::Tap;
+        case G::DoubleTap: return HeadPetGesture::DoubleTap;
+        case G::LongPress: return HeadPetGesture::LongPress;
+        case G::DoubleSwipeForward: return HeadPetGesture::DoubleSwipeForward;
+        case G::DoubleSwipeBackward: return HeadPetGesture::DoubleSwipeBackward;
+        default: return HeadPetGesture::None;
     }
-
-    uint8_t get_max_intensity() const
-    {
-        uint8_t max_val = intensity[0];
-        if (intensity[1] > max_val) max_val = intensity[1];
-        if (intensity[2] > max_val) max_val = intensity[2];
-        return max_val;
-    }
-
-    bool is_touched() const
-    {
-        return get_max_intensity() >= 1;
-    }
-};
-
-// 手势识别器类
-class GestureRecognizer {
-public:
-    GestureRecognizer() : current_state(TouchState::IDLE), initial_position(0)
-    {
-    }
-
-    // 更新状态机，返回识别到的手势
-    HeadPetGesture update(const TouchData& data)
-    {
-        HeadPetGesture gesture = HeadPetGesture::None;
-
-        switch (current_state) {
-            case TouchState::IDLE:
-                if (data.is_touched()) {
-                    current_state    = TouchState::TOUCHED;
-                    initial_position = data.get_position();
-                    gesture          = HeadPetGesture::Press;
-                    // mclog::tagInfo(_tag, "Touch detected at position: {}", initial_position);
-                }
-                break;
-
-            case TouchState::TOUCHED:
-                if (!data.is_touched()) {
-                    current_state = TouchState::IDLE;
-                    gesture       = HeadPetGesture::Release;
-                } else {
-                    // Check for swipe
-                    int16_t current_pos = data.get_position();
-                    int16_t delta       = current_pos - initial_position;
-
-                    if (delta > config.swipe_threshold) {
-                        current_state = TouchState::SWIPING;
-                        gesture       = HeadPetGesture::SwipeForward;
-                        // mclog::tagInfo(_tag, "Swipe forward detected, delta: {}", delta);
-                    } else if (delta < -config.swipe_threshold) {
-                        current_state = TouchState::SWIPING;
-                        gesture       = HeadPetGesture::SwipeBackward;
-                        // mclog::tagInfo(_tag, "Swipe backward detected, delta: {}", delta);
-                    }
-                }
-                break;
-
-            case TouchState::SWIPING:
-                if (!data.is_touched()) {
-                    current_state = TouchState::IDLE;
-                    gesture       = HeadPetGesture::Release;
-                }
-                break;
-        }
-
-        return gesture;
-    }
-
-    void set_config(const TouchConfig& cfg)
-    {
-        config = cfg;
-    }
-
-private:
-    TouchConfig config;
-    TouchState current_state;
-    int16_t initial_position;
-};
+}
 
 static void _head_touch_update_task(void* param)
 {
@@ -121,22 +38,30 @@ static void _head_touch_update_task(void* param)
 
     si12t_handle_t si12t = (si12t_handle_t)param;
     uint8_t touch_result = 0;
-    TouchData data;
+    uint8_t intensity[3] = {0, 0, 0};
 
-    GestureRecognizer recognizer;
-    HeadPetGesture gesture;
+    stackchan::touch::Recognizer recognizer;
+    stackchan::touch::Gesture events[stackchan::touch::kMaxEvents];
 
     vTaskDelay(pdMS_TO_TICKS(200));
 
     while (1) {
-        // Read data
         si12t_read_touch_result(si12t, &touch_result);
-        si12t_parse_touch_result_to(touch_result, data.intensity);
-        data.timestamp = xTaskGetTickCount();
+        si12t_parse_touch_result_to(touch_result, intensity);
 
-        // Update and fire event
-        gesture = recognizer.update(data);
-        if (gesture != HeadPetGesture::None) {
+        int n = recognizer.update(intensity, GetHAL().millis(), events);
+        for (int i = 0; i < n; i++) {
+            using G = stackchan::touch::Gesture;
+            HeadPetGesture gesture = _to_hal(events[i]);
+            if (gesture == HeadPetGesture::None) continue;
+            if (events[i] == G::Press) {
+                stackchan::events::onTouch();
+                stackchan::tracking::requestFaceSearch();
+            }
+            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward || events[i] == G::LongPress)
+                stackchan::events::onPet();
+            // Two quick taps on the head: talk without the wake word.
+            if (events[i] == G::DoubleTap) hal_bridge::toggle_xiaozhi_chat_state();
             GetHAL().onHeadPetGesture.emit(gesture);
         }
 

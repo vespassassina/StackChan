@@ -3,8 +3,11 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/events/wake.h>
 #include <stackchan/cards/pomodoro_service.h>
+#include <stackchan/tracking/face_tracking_service.h>
 #include "hal.h"
+#include "board/hal_bridge.h"
 #include <mooncake_log.h>
 #include <mcp_server.h>
 #include <stackchan/stackchan.h>
@@ -73,7 +76,7 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.play_gesture tool");
     mcp_server.AddTool("self.robot.play_gesture",
                        "Play a short head gesture. Values: nod (yes), shake (no), think (look up and away while "
-                       "thinking), surprise. The head returns to its rest pose afterwards.",
+                       "thinking), surprise, meh (so-so, maybe). Use nod/shake to answer yes/no questions. The head returns to its rest pose afterwards.",
                        PropertyList({Property("gesture", kPropertyTypeString, std::string("nod"))}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            auto name = properties["gesture"].value<std::string>();
@@ -92,6 +95,44 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
 
+    mclog::tagInfo(_tag, "add robot.track_face tool");
+    mcp_server.AddTool("self.robot.track_face",
+                       "Make the head follow a face seen by the camera. action: start or stop.",
+                       PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           auto a = properties["action"].value<std::string>();
+                           return stackchan::tracking::setFaceTracking(a != "stop");
+                       });
+
+    mcp_server.AddTool("self.robot.set_subtitles",
+                       "Show or hide the spoken-text caption under the robot. on: true shows, false hides. Saved.",
+                       PropertyList({Property("on", kPropertyTypeBoolean, false)}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           hal_bridge::set_subtitles(properties["on"].value<bool>());
+                           return true;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.search_face, face_state tools");
+    mcp_server.AddTool("self.robot.search_face",
+                       "Sweep the head slowly around the room looking for a face; it locks on and follows when one "
+                       "appears. Use when asked to look for or find the person.",
+                       PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           stackchan::tracking::setFaceTracking(true);
+                           stackchan::tracking::requestFaceSearch();
+                           return true;
+                       });
+    mcp_server.AddTool("self.robot.face_state",
+                       "Whether the camera currently sees a face. Returns JSON: tracking, seen, searching, and the "
+                       "face offset from the image centre (x right, y down, -1..1).",
+                       PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           auto f = stackchan::tracking::faceState();
+                           char b[160];
+                           snprintf(b, sizeof b,
+                                    "{\"tracking\":%s,\"seen\":%s,\"searching\":%s,\"offset_x\":%.2f,\"offset_y\":%.2f}",
+                                    f.tracking ? "true" : "false", f.seen ? "true" : "false",
+                                    f.searching ? "true" : "false", f.offsetX, f.offsetY);
+                           return std::string(b);
+                       });
     mclog::tagInfo(_tag, "add robot.set_led_color tool");
     mcp_server.AddTool(
         "self.robot.set_led_color",
@@ -138,6 +179,13 @@ void Hal::xiaozhi_mcp_init()
                            int id = tools::create_reminder(duration_seconds * 1000, message, repeat);
 
                            return id;
+                       });
+
+    mcp_server.AddTool("self.robot.stop_alarm",
+                       "Silence the timer or reminder alarm that is ringing now (sound and white blinking).",
+                       PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           stackchan::events::stopAlarm();
+                           return true;
                        });
 
     mclog::tagInfo(_tag, "add robot.pomodoro tool");

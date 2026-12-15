@@ -28,7 +28,7 @@ constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 
 void testAllGesturesStayInServoLimits()
 {
-    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise}) {
+    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise, Gesture::Meh}) {
         auto steps = gestureSteps(g);
         expect(!steps.empty(), "gesture has steps");
         for (auto& s : steps) {
@@ -97,6 +97,8 @@ void testParseName()
     expect(parseGesture("nod", g) && g == Gesture::Nod, "parse nod");
     expect(parseGesture("SHAKE", g) && g == Gesture::Shake, "parse is case-insensitive");
     expect(parseGesture("thinking", g) && g == Gesture::Think, "thinking alias");
+    expect(parseGesture("Meh", g) && g == Gesture::Meh, "parse meh");
+    expect(parseGesture("shrug", g) && g == Gesture::Meh, "shrug alias");
     expect(parseGesture("surprised", g) && g == Gesture::Surprise, "surprised alias");
     expect(!parseGesture("dance", g), "unknown refused");
     expect(!parseGesture("", g), "empty refused");
@@ -113,6 +115,23 @@ void testEmotionMapping()
     expect(!gestureForEmotion("sleepy", g), "sleepy has no gesture");
 }
 
+void testReplyMapping()
+{
+    Gesture g;
+    expect(gestureForReply("Yes, it is.", g) && g == Gesture::Nod, "yes nods");
+    expect(gestureForReply("  \"Yeah sure", g) && g == Gesture::Nod, "yeah after quote nods");
+    expect(gestureForReply("No, it is not.", g) && g == Gesture::Shake, "no shakes");
+    expect(gestureForReply("Nope.", g) && g == Gesture::Shake, "nope shakes");
+    expect(!gestureForReply("No problem, happy to help", g), "no problem is not no");
+    expect(!gestureForReply("Nobody knows", g), "nobody is not no");
+    expect(!gestureForReply("Yesterday it rained", g), "yesterday is not yes");
+    expect(gestureForReply("Maybe tomorrow.", g) && g == Gesture::Meh, "maybe shrugs");
+    expect(gestureForReply("I'm not sure about that", g) && g == Gesture::Meh, "not sure shrugs");
+    expect(gestureForReply("S\xC3\xAC, certo", g) && g == Gesture::Nod, "si nods");
+    expect(!gestureForReply("The weather is fine", g), "plain text has no gesture");
+    expect(!gestureForReply("", g), "empty has no gesture");
+}
+
 }  // namespace
 
 int main()
@@ -125,6 +144,7 @@ int main()
     testTotalDuration();
     testParseName();
     testEmotionMapping();
+    testReplyMapping();
     std::cout << "gesture_steps_test passed\n";
     return 0;
 }

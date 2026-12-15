@@ -28,7 +28,7 @@ struct XiaozhiConfig_t {
     uint32_t idleShutdownTimeSeconds = 600;
     bool allowShutdownWhenCharging   = false;
     uint8_t idleRandomMovementLevel  = 2;
-    bool startAiAgentOnBoot          = false;
+    bool startAiAgentOnBoot          = true;
 };
 
 void lock();
@@ -50,6 +50,9 @@ void xiaozhi_board_init();
 void start_xiaozhi_app();
 bool is_xiaozhi_ready();
 bool is_xiaozhi_idle();
+// Spoken-text caption under the avatar. Off by default; stored in NVS ("display"/"subtitles").
+bool subtitles_enabled();
+void set_subtitles(bool on);
 XiaozhiConfig_t get_xiaozhi_config();
 void set_xiaozhi_config(const XiaozhiConfig_t& config);
 
@@ -63,5 +66,13 @@ void board_set_speaker_volume(uint8_t volume, bool permanent = false);
 uint8_t board_get_speaker_volume();
 
 void app_play_sound(const std::string_view& sound);
+// Tell the agent something happened (sent as user text). Only acts while a conversation is open.
+// The wake-word "wowoop" (interaction starts) and its downward twin (interaction ends).
+/** True while speech audio is really playing: mouth sync. */
+bool audio_output_active();
+void app_wake();  // start an interaction (popup + listening), as the wake word does
+void app_play_popup();
+void app_play_popdown();
+void app_notify_agent(const std::string& text);
 
 }  // namespace hal_bridge

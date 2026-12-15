@@ -15,7 +15,7 @@ namespace stackchan::motion {
 constexpr int kRestYaw   = 0;
 constexpr int kRestPitch = 200;
 
-enum class Gesture { Nod, Shake, Think, Surprise };
+enum class Gesture { Nod, Shake, Think, Surprise, Meh };
 
 struct GestureStep {
     int yaw;
@@ -35,5 +35,11 @@ bool parseGesture(std::string_view name, Gesture& out);
 
 /** Gesture that goes with a xiaozhi emotion name. False if none. */
 bool gestureForEmotion(std::string_view emotion, Gesture& out);
+
+/**
+ * Gesture for the opening words of a spoken reply: "Yes, ..." nods, "No, ..." shakes,
+ * "Maybe ..." shrugs. "No problem" is not a no. False if the reply opens with none.
+ */
+bool gestureForReply(std::string_view text, Gesture& out);
 
 }  // namespace stackchan::motion

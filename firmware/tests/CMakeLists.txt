@@ -64,3 +64,43 @@ add_executable(themes_tracking_test
 target_include_directories(themes_tracking_test PRIVATE ../main)
 target_compile_features(themes_tracking_test PRIVATE cxx_std_17)
 add_test(NAME themes_tracking_test COMMAND $<TARGET_FILE:themes_tracking_test>)
+
+add_executable(frame_convert_test
+    frame_convert_test.cpp
+    ../main/stackchan/tracking/frame_convert.cpp
+)
+target_include_directories(frame_convert_test PRIVATE ../main)
+target_compile_features(frame_convert_test PRIVATE cxx_std_17)
+add_test(NAME frame_convert_test COMMAND $<TARGET_FILE:frame_convert_test>)
+
+
+add_executable(led_mood_test led_mood_test.cpp ../main/stackchan/leds/led_mood.cpp)
+target_include_directories(led_mood_test PRIVATE ../main)
+target_compile_features(led_mood_test PRIVATE cxx_std_17)
+add_test(NAME led_mood_test COMMAND $<TARGET_FILE:led_mood_test>)
+
+add_executable(touch_gesture_test
+    touch_gesture_test.cpp
+    ../main/stackchan/touch/gesture_recognizer.cpp
+)
+target_include_directories(touch_gesture_test PRIVATE ../main)
+target_compile_features(touch_gesture_test PRIVATE cxx_std_17)
+add_test(NAME touch_gesture_test COMMAND $<TARGET_FILE:touch_gesture_test>)
+
+add_executable(ambient_test
+    ambient_test.cpp
+    ../main/stackchan/sensors/ambient.cpp
+)
+target_include_directories(ambient_test PRIVATE ../main)
+target_compile_features(ambient_test PRIVATE cxx_std_17)
+add_test(NAME ambient_test COMMAND $<TARGET_FILE:ambient_test>)
+
+add_executable(detection_filter_test detection_filter_test.cpp ../main/stackchan/tracking/detection_filter.cpp)
+target_include_directories(detection_filter_test PRIVATE ../main)
+target_compile_features(detection_filter_test PRIVATE cxx_std_17)
+add_test(NAME detection_filter_test COMMAND $<TARGET_FILE:detection_filter_test>)
+
+add_executable(alarm_test alarm_test.cpp)
+target_include_directories(alarm_test PRIVATE ../main)
+target_compile_features(alarm_test PRIVATE cxx_std_17)
+add_test(NAME alarm_test COMMAND $<TARGET_FILE:alarm_test>)

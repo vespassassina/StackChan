@@ -1,0 +1,106 @@
+#include <stackchan/tracking/frame_convert.h>
+#include <stackchan/tracking/scan_plan.h>
+#include <cassert>
+#include <cstdio>
+#include <vector>
+using namespace stackchan::tracking;
+
+int main()
+{
+    // RGB565 pure red / green / blue, 2x1 -> 2x1
+    {
+        const uint16_t px[2] = {0xF800, 0x07E0};
+        uint8_t out[6];
+        downscaleToRgb888((const uint8_t*)px, 2, 1, SrcFormat::Rgb565, out, 2, 1);
+        assert(out[0] == 255 && out[1] == 0 && out[2] == 0);
+        assert(out[3] == 0 && out[4] == 255 && out[5] == 0);
+    }
+    // YUYV grey (U=V=128) keeps luma
+    {
+        const uint8_t px[4] = {200, 128, 50, 128};
+        uint8_t out[6];
+        downscaleToRgb888(px, 2, 1, SrcFormat::Yuyv, out, 2, 1);
+        assert(out[0] == 200 && out[1] == 200 && out[2] == 200);
+        assert(out[3] == 50 && out[4] == 50 && out[5] == 50);
+    }
+    // UYVY: bytes U Y0 V Y1
+    {
+        const uint8_t px[4] = {128, 200, 128, 50};
+        uint8_t out[6];
+        downscaleToRgb888(px, 2, 1, SrcFormat::Uyvy, out, 2, 1);
+        assert(out[0] == 200 && out[1] == 200 && out[2] == 200);
+        assert(out[3] == 50 && out[4] == 50 && out[5] == 50);
+    }
+    // downscale picks nearest: 4x4 -> 2x2 samples (0,0) (2,0) (0,2) (2,2)
+    {
+        std::vector<uint16_t> px(16, 0);
+        px[0] = 0xF800;           // (0,0) red
+        px[2] = 0x07E0;           // (2,0) green
+        px[8] = 0x001F;           // (0,2) blue
+        uint8_t out[12];
+        downscaleToRgb888((const uint8_t*)px.data(), 4, 4, SrcFormat::Rgb565, out, 2, 2);
+        assert(out[0] == 255 && out[4] == 255 && out[8] == 255);
+    }
+    // bad input is a no-op
+    downscaleToRgb888(nullptr, 2, 2, SrcFormat::Rgb565, nullptr, 2, 2);
+    // box offsets
+    {
+        auto c = boxOffset(70, 50, 90, 70, 160, 120);   // centred
+        
+        assert(c.x > -0.01f && c.x < 0.01f && c.y > -0.01f && c.y < 0.01f);
+        auto r = boxOffset(120, 50, 160, 70, 160, 120);  // right edge
+        assert(r.x > 0.7f && r.x <= 1.0f);
+        auto l = boxOffset(0, 0, 20, 20, 160, 120);      // top-left
+        assert(l.x < -0.7f && l.y < -0.6f);
+        auto z = boxOffset(0, 0, 10, 10, 0, 0);
+        assert(z.x == 0 && z.y == 0);
+    }
+    // contrast stretch: dark frame 10..50 spreads to the full range
+    {
+        std::vector<uint8_t> px(100 * 3);
+        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) px[i * 3 + c] = 10 + i * 40 / 99;
+        stretchContrast(px.data(), 10, 10);
+        assert(px[1] <= 10 && px[99 * 3 + 1] >= 245);
+        // shadows lifted: a mid-dark value comes out brighter than linear
+        std::vector<uint8_t> w(100 * 3);
+        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) w[i * 3 + c] = i * 80 / 99;
+        stretchContrast(w.data(), 10, 10);
+        assert(w[25 * 3 + 1] > 64 + 40);
+        stretchContrast(nullptr, 10, 10);
+    }
+    // frame stats: what the camera hands the detector
+    {
+        std::vector<uint8_t> flat(16 * 16 * 3, 100);
+        auto f = frameStats(flat.data(), 16, 16);
+        assert(f.mean > 99.f && f.mean < 101.f && f.sharpness < 0.01f && f.clippedLow == 0.f && f.clippedHigh == 0.f);
+        std::vector<uint8_t> chk(16 * 16 * 3);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            for (int c = 0; c < 3; c++) chk[(y * 16 + x) * 3 + c] = ((x + y) & 1) ? 255 : 0;
+        auto g = frameStats(chk.data(), 16, 16);
+        assert(g.sharpness > 1000.f && g.clippedLow > 0.4f && g.clippedHigh > 0.4f);
+        std::vector<uint8_t> dark(16 * 16 * 3, 20);
+        auto d = frameStats(dark.data(), 16, 16);
+        assert(d.p98 == 20 && d.p2 == 20 && d.mean < 21.f);
+        auto z = frameStats(nullptr, 0, 0);
+        assert(z.mean == 0.f);
+    }
+    // scan plan: starts centred, visits both sides, ends
+    {
+        ScanPose p;
+        assert(scanPoseAt(0, p) && p.yaw == 0);
+        assert(scanPoseAt(kScanHoldMs + 1, p) && p.yaw < 0);
+        assert(scanPoseAt(2 * kScanHoldMs + 1, p) && p.yaw > 0);
+        assert(!scanPoseAt(kScanPoseCount * kScanHoldMs, p));
+        assert(!scanPoseAt(-1, p));
+    }
+    std::puts("frame_convert_test ok");
+    // A frame that is already bright is stretched, not lifted again: the middle stays in the middle.
+    {
+        std::vector<uint8_t> px(100 * 3);
+        for (int i = 0; i < 100; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = (uint8_t)(20 + i * 160 / 99);
+        const int mid = 50;
+        stretchContrast(px.data(), 10, 10);
+        assert(px[mid * 3 + 1] > 110 && px[mid * 3 + 1] < 150);
+    }
+    return 0;
+}
