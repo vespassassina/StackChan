@@ -34,6 +34,9 @@ server.
   at boot, on head touch, on wake word and when something comes close
   (proximity sensor). A face must be seen in agreeing frames before the head
   follows it.
+- **Conversation feel.** Lip sync to the real audio, a thinking cue, reply
+  gestures, barge-in (talk over the robot to interrupt it, using the device
+  echo cancellation), and touch starts listening.
 - **Camera tuning.** GC0308 exposure and contrast written at start, so the
   image is no longer underexposed.
 
@@ -47,7 +50,9 @@ server.
 ### LEDs
 - Strictly off when not interacting. Always allowed: low-battery pulse and
   error. Outside sleep hours (07:00 to 21:00) also: timer alarms, attention
-  requests and notifications. Blue pulse and cues during a conversation.
+  requests and notifications. During a conversation: a blue pulse, colours
+  and motion that follow the phase and emotion, a wave and a touch glow.
+  A white comet runs during a firmware update.
 
 ### Local API (opt-in)
 - `POST http://<robot-ip>:8080/mcp`, JSON-RPC, the same tools the AI agent has.
@@ -77,6 +82,11 @@ kept short to save the agent's context.
 - Wi-Fi power-save floor raised to MIN_MODEM to reduce stalls (effect not yet
   proven).
 - Tracker log noise cut to once per second.
+- Wi-Fi stays on before the AI agent starts, so the Local API answers from
+  the launcher. Closing the agent no longer drops the network.
+- After Change Wi-Fi ends (saved or cancelled) the robot reconnects at once,
+  with no reboot.
+- Setup never auto dims the screen while you are in it.
 
 ### Removed
 - Stock dance, ezdata, espnow and app-center apps, and the vendor OTA prompt.
