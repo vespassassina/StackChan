@@ -288,6 +288,7 @@ public:
     bool consumeAppSetupRequest();
 
     /* --------------------------------- Network -------------------------------- */
+    void startWifiInBackground();
     void startNetwork(std::function<void(std::string_view)> onLog);
     WifiStatus getWifiStatus();
     void startSntp();

@@ -8,6 +8,7 @@
 #include <mooncake.h>
 #include <mooncake_log.h>
 #include <wifi_manager.h>
+#include <ssid_manager.h>
 #include <board.h>
 #include <mutex>
 #include <queue>
@@ -41,6 +42,19 @@ void Hal::startSntp()
 
         esp_sntp_init();
     }
+}
+
+void Hal::startWifiInBackground()
+{
+    // Wi-Fi stays up in the launcher too, so the Local API answers without the
+    // AI agent. Saved networks only: never opens the setup access point here.
+    // The agent's own startNetwork() later finds the station already active.
+    if (SsidManager::GetInstance().GetSsidList().empty()) {
+        mclog::tagInfo(_tag, "no saved Wi-Fi, not starting it in the launcher");
+        return;
+    }
+    mclog::tagInfo(_tag, "start Wi-Fi in the launcher");
+    Board::GetInstance().StartNetwork();
 }
 
 void Hal::startNetwork(std::function<void(std::string_view)> onLog)

@@ -37,6 +37,9 @@ extern "C" void app_main(void)
         hal_toggles::register_app_id(hal_toggles::App::Avatar, GetMooncake().installApp(std::make_unique<AppAvatar>()));
         GetMooncake().installApp(std::make_unique<AppSetup>());
 
+        // Wi-Fi always on, even before the AI agent starts.
+        GetHAL().startWifiInBackground();
+
         // Main loop
         while (1) {
             GetHAL().feedTheDog();
