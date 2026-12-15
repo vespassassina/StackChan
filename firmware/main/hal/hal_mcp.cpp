@@ -7,6 +7,7 @@
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/tracking/mic_service.h>
 #include "hal.h"
+#include "board/hal_bridge.h"
 #include <mooncake_log.h>
 #include <mcp_server.h>
 #include <stackchan/stackchan.h>
@@ -101,6 +102,14 @@ void Hal::xiaozhi_mcp_init()
                        [](const PropertyList& properties) -> ReturnValue {
                            auto a = properties["action"].value<std::string>();
                            return stackchan::tracking::setFaceTracking(a != "stop");
+                       });
+
+    mcp_server.AddTool("self.robot.set_subtitles",
+                       "Show or hide the spoken-text caption under the robot. on: true shows, false hides. Saved.",
+                       PropertyList({Property("on", kPropertyTypeBoolean, false)}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           hal_bridge::set_subtitles(properties["on"].value<bool>());
+                           return true;
                        });
 
     mclog::tagInfo(_tag, "add robot.search_face, face_state, voice_direction tools");

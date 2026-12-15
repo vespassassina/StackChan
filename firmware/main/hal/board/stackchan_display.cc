@@ -390,8 +390,31 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
     }
 }
 
+static int g_subtitles = -1;  // -1 = not loaded yet
+
+bool hal_bridge::subtitles_enabled()
+{
+    if (g_subtitles < 0) {
+        Settings s("display", false);
+        g_subtitles = s.GetInt("subtitles", 0) ? 1 : 0;
+    }
+    return g_subtitles == 1;
+}
+
+void hal_bridge::set_subtitles(bool on)
+{
+    Settings s("display", true);
+    s.SetInt("subtitles", on ? 1 : 0);
+    g_subtitles = on ? 1 : 0;
+    if (!on) {
+        auto& sc = GetStackChan();
+        if (sc.hasAvatar()) sc.avatar().clearSpeech();
+    }
+}
+
 void StackChanAvatarDisplay::SetChatMessage(const char* role, const char* content)
 {
+    if (!hal_bridge::subtitles_enabled()) return;
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!", role, content);
     }

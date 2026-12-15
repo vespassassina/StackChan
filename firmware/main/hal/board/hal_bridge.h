@@ -50,6 +50,9 @@ void xiaozhi_board_init();
 void start_xiaozhi_app();
 bool is_xiaozhi_ready();
 bool is_xiaozhi_idle();
+// Spoken-text caption under the avatar. Off by default; stored in NVS ("display"/"subtitles").
+bool subtitles_enabled();
+void set_subtitles(bool on);
 XiaozhiConfig_t get_xiaozhi_config();
 void set_xiaozhi_config(const XiaozhiConfig_t& config);
 

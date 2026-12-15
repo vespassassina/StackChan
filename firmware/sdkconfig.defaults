@@ -87,3 +87,7 @@ CONFIG_LV_BUILD_DEMOS=n
 # ESP-NOW security responder still uses protocomm security version 1.
 CONFIG_ESP_PROTOCOMM_SUPPORT_SECURITY_VERSION_1=y
 CONFIG_ESPDL_COMPILE_STRIP=y
+
+# Faster boot: skip the full image hash on power-on, quiet bootloader.
+CONFIG_BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y

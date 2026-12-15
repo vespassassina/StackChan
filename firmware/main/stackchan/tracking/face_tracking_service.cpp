@@ -30,7 +30,7 @@ constexpr int kH         = 240;
 constexpr int kPeriodMs  = 200;  // ~5 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 300;
-constexpr bool kDumpFrames = true;  // debug: raw green-channel dump over serial
+constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
 static void task(void*)
 {
