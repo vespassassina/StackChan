@@ -361,7 +361,7 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         avatar.setEmotion(Emotion::Sad);
     } else if (strcmp(emotion, "sleepy") == 0) {
         avatar.setEmotion(Emotion::Sleepy);
-        avatar.setSpeech("Zzz…");
+        if (hal_bridge::subtitles_enabled()) avatar.setSpeech("Zzz…");  // callouts only when enabled in settings
         is_sleeping_ = true;
         // avatar.mouth().setWeight(10);
 
@@ -391,7 +391,8 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
     static uint32_t last_gesture_ms = 0;
     const uint32_t now_ms           = GetHAL().millis();
     const bool gesture_cooled       = last_gesture_ms == 0 || now_ms - last_gesture_ms > 20000;
-    if (!is_sleeping_ && gesture_cooled && motion::gestureForEmotion(emotion, gesture) &&
+    // "thinking" is the heard-you cue: no head move, it would block a "Sure" nod a second later.
+    if (!is_sleeping_ && gesture_cooled && strcmp(emotion, "thinking") != 0 && motion::gestureForEmotion(emotion, gesture) &&
         GestureModifier::tryBegin()) {
         last_gesture_ms = now_ms;
         stackchan.addModifier(std::make_unique<GestureModifier>(gesture));
@@ -609,7 +610,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         if (strcmp(status, Lang::Strings::CONNECTING) == 0) {
             stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);
         }
-        avatar.setSpeech(status);
+        avatar.setSpeech(hal_bridge::subtitles_enabled() ? status : "");
     }
 
     if (is_idle) {
