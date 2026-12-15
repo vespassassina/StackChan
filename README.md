@@ -1,38 +1,119 @@
 # StackChan Upgrades
 
 A community fork of [m5stack/StackChan](https://github.com/m5stack/StackChan)
-(MIT) that adds behaviour to the factory firmware: gestures, reactions, night
-mode, screen cards, and later face tracking. It keeps talking to M5Stack's
-servers. The upstream README follows below.
+(MIT) for the M5Stack CoreS3 StackChan robot. It keeps everything the factory
+firmware does and adds body skills, a local API, and a calmer, quieter robot.
 
-## Status
+**It still works with the official M5 servers and the M5 app.** Every
+connection change here is additive and opt-in. Nothing needs a self-hosted
+server.
 
-| Id | Upgrade | State |
-|----|---------|-------|
-| U0 | Baseline build with ESP-IDF v6.1.1 | builds; flash check pending |
-| U1 | Gestures: nod, shake, thinking look, surprise | built; device check pending |
-| U2 | Touch and motion reactions (pick-up, shake to cancel) | built; device check pending |
-| U3 | Night mode: sleepy face, dimmed screen | built; device check pending |
-| U4 | Screen cards: pomodoro (done, built); timer, QR, weather | pomodoro built; device check pending |
-| U5 | Faces and themes | theme table tested; not wired to the face yet |
-| U6 | Head turns toward the voice | removed: the board's second mic channel is an echo reference, so bearing is impossible |
-| U7 | On-device face tracking | on by default; slow search sweep at boot, touch, wake word; face lock not yet confirmed on device |
-| U8 | Look on demand (camera to the brain) | stock `self.camera.take_photo` tool present; needs a server vision endpoint; unchecked |
+> Status: a hobby fork built on one robot. Host tests pass; many behaviours
+> were checked over the network or serial, not always by eye. See
+> [What is verified](#what-is-verified). Use at your own risk, and never
+> force-turn the servos by hand.
 
-Work happens on the `feat/diego-upgrades` branch. This table is updated with
-every merged upgrade.
+## What you get
+
+### Body and behaviour
+- **Calm head.** Idle moves are small and slow, 12 to 25 s apart. Gestures
+  (nod, shake, thinking look, surprise) are about half the stock size and
+  limited to one per 20 s.
+- **Standby behaviour** you can tune (lively level, pace) from Setup >
+  Behaviour or by tool. Saved across reboots.
+- **Touch gestures** on the three head zones: tap, double tap (toggles chat
+  without the wake word), long press, swipe, double swipe.
+- **Motion reactions.** Pick-up, tilt and shake. Shaking cancels a running
+  reminder.
+- **Night mode.** Sleepy face and a dim screen from 21:00 to 07:00.
+- **Auto dim** from the ambient light sensor (never at night; a manual change
+  is respected). It never dims while the Setup app is open.
+- **Sleep and wake.** One tool puts the robot to sleep (screen, LEDs, head
+  moves and tracking off) and restores the previous state on wake.
+- **Face tracking and search** on the device (esp-dl): a slow search sweep
+  at boot, on head touch, on wake word and when something comes close
+  (proximity sensor). A face must be seen in agreeing frames before the head
+  follows it.
+- **Camera tuning.** GC0308 exposure and contrast written at start, so the
+  image is no longer underexposed.
+
+### Screen
+- **Pomodoro and reminder cards.** OK on the card stops the alarm.
+- **Toast messages** (`show_message`), optional **subtitles** under the avatar
+  (off by default).
+- Quiet boot: faster start, no vendor update prompts, hello sound and a short
+  rainbow on the LEDs when ready.
+
+### LEDs
+- Dark unless something needs you: charging glow, low-battery pulse, error
+  and alarm cues. Rainbow at boot.
+
+### Local API (opt-in)
+- `POST http://<robot-ip>:8080/mcp`, JSON-RPC, the same tools the AI agent has.
+- Off by default. Turn it on in Setup > Network API. The robot makes a short
+  token and shows it on screen. Send it as `Authorization: Bearer <token>`.
+- Five wrong tokens lock it out for a while (429). Plain HTTP on your LAN
+  only: do not expose it to the internet.
+- Wi-Fi now stays on in the launcher, so the API answers without opening the
+  AI agent.
+
+### Robot tools (`self.robot.*`)
+About 25 tools for the AI agent and the Local API: `get_status`,
+`get_sensors`, `set_head_angles`, `get_head_angles`, `look_at`,
+`play_gesture`, `set_emotion`, `set_led_color`, `play_sound`,
+`request_attention`, `show_message`, `set_subtitles`, `track_face`,
+`search_face`, `face_state`, `listen_environment`, `set_standby_behavior`,
+`set_auto_dim`, `sleep`, `create_reminder`, `get_reminders`,
+`stop_reminder`, `stop_alarm`, `pomodoro`, `get_pomodoro`. Descriptions are
+kept short to save the agent's context.
+
+### Fixes
+- `set_standby_behavior` no longer re-enables standby when only `pace` is set.
+- `get_reminders` escapes the message text; `get_sensors` takes the display
+  lock for head angles.
+- Wake word crash from low internal RAM: allocation limits and Wi-Fi buffers
+  trimmed (free RAM after wake-word start rose from 8 KB to 21 KB).
+- Wi-Fi power-save floor raised to MIN_MODEM to reduce stalls (effect not yet
+  proven).
+- Tracker log noise cut to once per second.
+
+### Removed
+- Stock dance, ezdata, espnow and app-center apps, and the vendor OTA prompt.
+- Head turn toward the voice: this board's second mic channel is an echo
+  reference, so direction cannot be measured.
+
+## What is verified
+- **Host tests** (pure logic: gestures, touch, LEDs, night schedule, sleep
+  memo, behaviour codec, tracking filter): 18 of 18 pass.
+- **On the robot, over the network:** Local API auth, lockout, tool calls,
+  sleep and wake, standby settings.
+- **Not confirmed by eye or long run:** LED looks, screen dim and sleep, the
+  Behaviour page, 2 h Wi-Fi soak, settings persistence across a reboot, face
+  lock against ground truth.
 
 ## Build
 
 ```bash
-. ~/esp/esp-idf-v6.1.1/export.sh   # ESP-IDF v6.1.1, esp32s3
+. ~/esp/esp-idf-v6.1.1/export.sh   # ESP-IDF v6.1.1, target esp32s3
 cd firmware
 python3 fetch_repos.py             # third-party components (see repos.json)
 idf.py build
+idf.py -p <port> flash
 ```
 
-## Licence
+Host tests:
 
+```bash
+cd firmware
+cmake -S tests -B /tmp/sc-tests && cmake --build /tmp/sc-tests && ctest --test-dir /tmp/sc-tests
+```
+
+## Staying close to upstream
+Changes live in `main/stackchan/`, `main/hal/` and a few app files so merges
+from `m5stack/StackChan` stay small. The factory connection and pairing path
+is untouched.
+
+## Licence
 MIT. Copyright (c) 2026 M5Stack Technology CO LTD (upstream) and the
 StackChan Upgrades contributors. Third-party components are fetched at build
 time from `firmware/repos.json`, not vendored here.
