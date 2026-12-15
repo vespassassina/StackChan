@@ -9,9 +9,9 @@ static void expect(bool ok, const char* l) { if (!ok) { std::cerr << "FAIL: " <<
 int main()
 {
     // A2: store codec
-    Pairing p{"192.168.1.20", 8003, "stackchan-7", "tok_abc123"};
+    Pairing p{"192.168.1.20", 8099, "stackchan-7", "tok_abc123"};
     auto r = decodePairing(encodePairing(p));
-    expect(r && r->host == p.host && r->port == 8003 && r->label == p.label && r->token == p.token, "round trip");
+    expect(r && r->host == p.host && r->port == 8099 && r->label == p.label && r->token == p.token, "round trip");
     for (const char* bad : {"", "garbage", "2;h;1;l;t", "1;h;1;l", "1;h;0;l;t", "1;h;70000;l;t", "1;;80;l;t", "1;h;80;l;", "1;h;80;l;t;extra"})
         expect(!decodePairing(bad), bad);
     expect(!encodePairing(Pairing{"a;b", 80, "l", "t"}).size(), "field with separator is refused");

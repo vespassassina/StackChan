@@ -156,6 +156,14 @@ void AppSetup::onOpen()
               }}},
         },
         {
+            "AgentChan",
+            {{"Pairing",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<AgentChanWorker>();
+              }}},
+        },
+        {
             "Apps",
             {{"App visibility",
               [&]() {

@@ -1,0 +1,163 @@
+/*
+ * Setup > AgentChan: pair this robot with a local AgentChan brain.
+ * Find the brain (mDNS, or a typed address), show a 6-digit code, wait for the
+ * admin to claim it in the AgentChan web app. The M5 cloud stays the default;
+ * this page does not touch the voice path (that is a separate, opt-in step).
+ */
+#include "workers.h"
+#include <hal/agentchan_link.h>
+#include <string>
+
+using namespace setup_workers;
+using namespace uitk::lvgl_cpp;
+namespace al = agentchan_link;
+
+namespace {
+constexpr uint32_t kInk = 0x26206A;
+}
+
+AgentChanWorker::AgentChanWorker()
+{
+    _panel = std::make_unique<Container>(lv_screen_active());
+    _panel->setAlign(LV_ALIGN_CENTER);
+    _panel->setSize(320, 240);
+    _panel->setBgColor(lv_color_hex(0xEDF4FF));
+    _panel->setRadius(0);
+    _panel->setBorderWidth(0);
+    _panel->setFlexFlow(LV_FLEX_FLOW_ROW_WRAP);
+    _panel->setFlexAlign(LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER);
+    _panel->setPadding(8, 8, 8, 8);
+    _panel->setPadRow(6);
+    _panel->setPadColumn(6);
+    _panel->removeFlag(LV_OBJ_FLAG_SCROLLABLE);
+
+    // A saved pairing means we are already paired; otherwise start at home.
+    auto s = al::status();
+    if (s.step == al::Step::Idle && al::saved()) {
+        _saved_label = al::saved()->label;
+        build(View::Paired);
+    } else {
+        build(View::Home);
+    }
+}
+
+void AgentChanWorker::addText(const std::string& text, const lv_font_t* font, int width)
+{
+    auto l = std::make_unique<Label>(_panel->get());
+    l->setWidth(width);
+    l->setText(text.c_str());
+    l->setTextFont(font);
+    l->setTextColor(lv_color_hex(kInk));
+    l->setTextAlign(LV_TEXT_ALIGN_CENTER);
+    _labels.push_back(std::move(l));
+}
+
+void AgentChanWorker::addButton(const std::string& text, int w, int h, std::function<void()> onClick)
+{
+    auto b = std::make_unique<Button>(_panel->get());
+    b->setSize(w, h);
+    apply_button_common_style(*b);
+    b->label().setText(text.c_str());
+    b->onClick().connect(std::move(onClick));
+    _buttons.push_back(std::move(b));
+}
+
+void AgentChanWorker::build(View v)
+{
+    _buttons.clear();
+    _labels.clear();
+    _view = v;
+    switch (v) {
+        case View::Home:
+            addText("AgentChan", &lv_font_montserrat_20, 280);
+            addText("Pair with your local brain", &lv_font_montserrat_14, 280);
+            addButton("Find brain", 280, 44, [this]() { _act = Act::Find; });
+            addButton("Back", 280, 44, [this]() { _act = Act::Back; });
+            break;
+        case View::Searching:
+            addText("Searching...", &lv_font_montserrat_20, 280);
+            addButton("Cancel", 280, 44, [this]() { _act = Act::Cancel; });
+            break;
+        case View::NotFound:
+            addText("No brain found", &lv_font_montserrat_20, 280);
+            addButton("Type address", 280, 44, [this]() { _act = Act::Type; });
+            addButton("Retry", 136, 44, [this]() { _act = Act::Find; });
+            addButton("Back", 136, 44, [this]() { _act = Act::Back; });
+            break;
+        case View::Entry: {
+            addText(_typed.empty() ? "_" : _typed, &lv_font_montserrat_24, 300);
+            const char* keys[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"};
+            for (const char* k : keys) {
+                std::string key = k;
+                addButton(key, 92, 30, [this, key]() {
+                    if (key == "<") { if (!_typed.empty()) _typed.pop_back(); }
+                    else if (_typed.size() < 15) _typed += key;
+                    _act = Act::Redraw;
+                });
+            }
+            addButton("Go", 142, 34, [this]() { _act = Act::Go; });
+            addButton("Cancel", 142, 34, [this]() { _act = Act::Cancel; });
+            break;
+        }
+        case View::Waiting: {
+            std::string spaced;
+            for (char c : _code) { spaced += c; spaced += ' '; }
+            addText("Enter this code in", &lv_font_montserrat_14, 280);
+            addText("the AgentChan app", &lv_font_montserrat_14, 280);
+            addText(spaced, &lv_font_montserrat_24, 280);
+            addButton("Cancel", 280, 44, [this]() { _act = Act::Cancel; });
+            break;
+        }
+        case View::Paired:
+            addText("Paired", &lv_font_montserrat_20, 280);
+            addText(_saved_label.empty() ? "AgentChan" : _saved_label, &lv_font_montserrat_16, 280);
+            addButton("Use M5 cloud", 280, 44, [this]() { _act = Act::Forget; });
+            addButton("Back", 280, 44, [this]() { _act = Act::Back; });
+            break;
+        case View::Failed:
+            addText(_fail_text, &lv_font_montserrat_16, 280);
+            addButton("Retry", 136, 44, [this]() { _act = Act::Find; });
+            addButton("Back", 136, 44, [this]() { _act = Act::Back; });
+            break;
+    }
+}
+
+void AgentChanWorker::update()
+{
+    Act a = _act;
+    _act  = Act::None;
+    switch (a) {
+        case Act::Find: al::start(""); break;
+        case Act::Type: _typed = _typed.empty() ? "192.168." : _typed; build(View::Entry); break;
+        case Act::Redraw: build(View::Entry); break;
+        case Act::Go:
+            if (!_typed.empty()) { al::start(_typed); build(View::Searching); }
+            break;
+        case Act::Cancel: al::cancel(); build(View::Home); return;
+        case Act::Forget: al::forget(); build(View::Home); return;
+        case Act::Back: al::cancel(); _is_done = true; return;
+        case Act::None: break;
+    }
+    if (_view == View::Entry) return;  // the number pad owns the screen until Go or Cancel
+
+    auto s = al::status();
+    View want = _view;
+    switch (s.step) {
+        case al::Step::Searching: want = View::Searching; break;
+        case al::Step::NotFound: want = View::NotFound; break;
+        case al::Step::Waiting: want = View::Waiting; break;
+        case al::Step::Paired:
+            _saved_label = s.device;
+            want = View::Paired;
+            break;
+        case al::Step::Failed:
+            _fail_text = s.why == al::Why::Busy ? "Brain is busy" : s.why == al::Why::Expired ? "Code expired" : "Brain not reachable";
+            want = View::Failed;
+            break;
+        case al::Step::Idle: break;  // keep the page we are on
+    }
+    if (want != _view || (want == View::Waiting && s.code != _code)) {
+        _code = s.code;
+        build(want);
+    }
+}

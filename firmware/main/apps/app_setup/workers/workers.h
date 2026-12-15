@@ -329,6 +329,26 @@ private:
     std::unique_ptr<uitk::lvgl_cpp::Button> _back;
 };
 
+class AgentChanWorker : public WorkerBase {
+public:
+    AgentChanWorker();
+    void update() override;
+
+private:
+    enum class View { Home, Searching, NotFound, Entry, Waiting, Paired, Failed };
+    enum class Act { None, Find, Type, Redraw, Go, Cancel, Forget, Back };
+    void build(View v);
+    void addText(const std::string& text, const lv_font_t* font, int width);
+    void addButton(const std::string& text, int w, int h, std::function<void()> onClick);
+
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Label>> _labels;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Button>> _buttons;
+    View _view = View::Home;
+    Act _act   = Act::None;
+    std::string _typed, _code, _saved_label, _fail_text;
+};
+
 class LocalApiWorker : public WorkerBase {
 public:
     LocalApiWorker();

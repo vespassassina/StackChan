@@ -56,10 +56,14 @@ inline std::optional<Pairing> decodePairing(const std::string& s)
     return p;
 }
 
-// The xiaozhi OTA endpoint on the speech server (port is the OTA port).
+// The brain's default HTTP port, and the speech server's OTA port on the same host.
+constexpr int kDefaultBrainPort = 8099;
+constexpr int kSpeechOtaPort    = 8003;
+
+// The xiaozhi OTA endpoint on the speech server (same host as the brain).
 inline std::string otaUrl(const Pairing& p)
 {
-    return "http://" + p.host + ":" + std::to_string(p.port) + "/xiaozhi/ota/";
+    return "http://" + p.host + ":" + std::to_string(kSpeechOtaPort) + "/xiaozhi/ota/";
 }
 
 // Base URL of the brain's HTTP API.
