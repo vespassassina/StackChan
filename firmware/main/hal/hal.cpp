@@ -213,6 +213,9 @@ static void _stackchan_update_task(void* param)
             view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
             view::create_status_bar(0x81DBBD, 0x134233);
             is_setup_done = true;
+            // Ready: rainbow and a hello.
+            stackchan::leds::playRainbow();
+            hal_bridge::app_play_sound(OGG_HI);
         }
 
         view::update_home_indicator();

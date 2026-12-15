@@ -121,6 +121,23 @@ int main()
                     }
     }
 
+    // Rainbow greeting: colours differ along the strip, move over time, stay capped, end dark.
+    {
+        Frame a = renderRainbow(400), b = renderRainbow(700);
+        bool differs = false, moved = false;
+        for (int i = 1; i < kStripCount; i++)
+            if (a.led[i].r != a.led[0].r || a.led[i].g != a.led[0].g || a.led[i].b != a.led[0].b) differs = true;
+        for (int i = 0; i < kLedCount; i++)
+            if (a.led[i].r != b.led[i].r || a.led[i].g != b.led[i].g || a.led[i].b != b.led[i].b) moved = true;
+        assert(differs && moved);
+        for (uint32_t t = 0; t < kRainbowMs; t += 37) {
+            Frame f = renderRainbow(t);
+            for (auto& x : f.led) assert(x.r <= kMaxLevel && x.g <= kMaxLevel && x.b <= kMaxLevel);
+        }
+        Frame e = renderRainbow(kRainbowMs + 10);
+        for (auto& x : e.led) assert(x.r == 0 && x.g == 0 && x.b == 0);
+    }
+
     std::puts("led_mood_test ok");
     return 0;
 }

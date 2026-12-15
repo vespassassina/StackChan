@@ -20,6 +20,13 @@ void setMood(Mood m)
     g_mood = static_cast<uint8_t>(m);
 }
 
+static std::atomic<uint32_t> g_rainbow_at{0};  // millis()+1 when started, 0 = never
+
+void playRainbow()
+{
+    g_rainbow_at = GetHAL().millis() + 1;
+}
+
 void tick()
 {
     static uint32_t last = 0;
@@ -32,7 +39,10 @@ void tick()
 
     State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
     Frame f;
-    if (s.phase == Phase::Idle) {
+    const uint32_t rb = g_rainbow_at.load();
+    if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
+        f = renderRainbow(now - (rb - 1));
+    } else if (s.phase == Phase::Idle) {
         // Idle: show the battery cue (charging glow, low-battery pulse). Poll slowly.
         static Battery bat;
         static uint32_t last_poll = 0, changed_at = 0;

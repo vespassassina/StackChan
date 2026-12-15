@@ -6,6 +6,7 @@ namespace stackchan::leds {
 
 void setPhase(Phase p);
 void setMood(Mood m);
+void playRainbow();  // boot greeting, overrides everything for kRainbowMs
 void tick();  // call often; renders at ~25 Hz and only writes when the frame changed
 
 }  // namespace stackchan::leds

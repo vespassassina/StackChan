@@ -37,4 +37,8 @@ struct Battery {
 // Low and unplugged: a short red pulse every 6 s.
 Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms);
 
+// Boot greeting: a rainbow that runs along both strips for kRainbowMs, then dark.
+constexpr uint32_t kRainbowMs = 1800;
+Frame renderRainbow(uint32_t t_ms);
+
 }  // namespace stackchan::leds

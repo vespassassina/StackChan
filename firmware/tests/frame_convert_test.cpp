@@ -63,9 +63,9 @@ int main()
         assert(px[1] <= 10 && px[99 * 3 + 1] >= 245);
         // shadows lifted: a mid-dark value comes out brighter than linear
         std::vector<uint8_t> w(100 * 3);
-        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) w[i * 3 + c] = i * 255 / 99;
+        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) w[i * 3 + c] = i * 80 / 99;
         stretchContrast(w.data(), 10, 10);
-        assert(w[25 * 3 + 1] > 25 * 255 / 99 + 40);
+        assert(w[25 * 3 + 1] > 64 + 40);
         stretchContrast(nullptr, 10, 10);
     }
     // frame stats: what the camera hands the detector
@@ -94,5 +94,13 @@ int main()
         assert(!scanPoseAt(-1, p));
     }
     std::puts("frame_convert_test ok");
+    // A frame that is already bright is stretched, not lifted again: the middle stays in the middle.
+    {
+        std::vector<uint8_t> px(100 * 3);
+        for (int i = 0; i < 100; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = (uint8_t)(20 + i * 160 / 99);
+        const int mid = 50;
+        stretchContrast(px.data(), 10, 10);
+        assert(px[mid * 3 + 1] > 110 && px[mid * 3 + 1] < 150);
+    }
     return 0;
 }

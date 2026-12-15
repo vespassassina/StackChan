@@ -1,11 +1,13 @@
 #include "face_tracking_service.h"
 #include "face_pid.h"
+#include "detection_filter.h"
 #include "frame_convert.h"
 #include "scan_plan.h"
 #include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
 #include <human_face_detect.hpp>
+#include <driver/i2c_master.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -31,6 +33,33 @@ constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 300;
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
+constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xa8;
+constexpr uint8_t kContrastReg = 0xb3, kContrast = 0x48;
+
+// The esp_cam_sensor GC0308 driver exposes no exposure control and leaves the
+// frame ~3x too dark for the detector. Write the AEC luma target and contrast
+// straight to the sensor once streaming (page 0, SCCB address 0x21).
+static void tuneGc0308()
+{
+    auto bus = hal_bridge::board_get_i2c_bus();
+    if (!bus) return;
+    i2c_device_config_t cfg = {};
+    cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+    cfg.device_address  = 0x21;
+    cfg.scl_speed_hz    = 100000;
+    i2c_master_dev_handle_t dev = nullptr;
+    if (i2c_master_bus_add_device(bus, &cfg, &dev) != ESP_OK) {
+        ESP_LOGW(TAG, "gc0308 tune: cannot add device");
+        return;
+    }
+    const uint8_t regs[][2] = {{0xfe, 0x00}, {kAecTargetReg, kAecTarget}, {kContrastReg, kContrast}};
+    for (auto& r : regs) {
+        if (i2c_master_transmit(dev, r, 2, 50) != ESP_OK) ESP_LOGW(TAG, "gc0308 tune: write 0x%02x failed", r[0]);
+    }
+    i2c_master_bus_rm_device(dev);
+    ESP_LOGI(TAG, "gc0308 tuned: aec target 0x%02x contrast 0x%02x", kAecTarget, kContrast);
+}
+
 static void task(void*)
 {
     g_alive = true;
@@ -48,6 +77,8 @@ static void task(void*)
         detector.set_score_thr(0.1f, 0);
         detector.set_score_thr(0.5f, 1);
         FaceTracker tracker;
+        DetectionFilter filter;
+        bool tuned = false;
         int64_t last = esp_timer_get_time();
         int64_t searchStart = last;  // boot: look around for a face first
         bool searching      = true;
@@ -58,6 +89,7 @@ static void task(void*)
             auto camera = hal_bridge::board_get_camera();
             if (!camera) continue;
 
+            if (!tuned) { tuneGc0308(); tuned = true; }
             bool seen = false;
             float ex = 0, ey = 0;
             {
@@ -100,19 +132,22 @@ static void task(void*)
             img.height   = kH;
             img.pix_type = dl::image::DL_IMAGE_PIX_TYPE_RGB888;
             auto& res    = detector.run(img);
+            Detection det;
             if (!res.empty()) {
                 auto best = std::max_element(res.begin(), res.end(),
                                              [](const auto& a, const auto& b) { return a.score < b.score; });
                 if (best->box.size() >= 4) {
-                    auto o = boxOffset(best->box[0], best->box[1], best->box[2], best->box[3], kW, kH);
-                    ex = o.x; ey = o.y; seen = true;
+                    auto o   = boxOffset(best->box[0], best->box[1], best->box[2], best->box[3], kW, kH);
+                    det      = {true, o.x, o.y, (float)(best->box[2] - best->box[0]) / kW, best->score};
                 }
             }
+            const Filtered fl = filter.update(det);
+            if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
             static int n = 0;
-            if (++n % 2 == 0)
-                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f", camera->GetFrameWidth(),
+            if (++n % 5 == 0)
+                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
                          camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
-                         res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey);
+                         res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey, (int)filter.locked());
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;

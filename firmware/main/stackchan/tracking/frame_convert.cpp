@@ -60,12 +60,17 @@ void stretchContrast(uint8_t* rgb, int w, int h)
     for (int v = 0; v < 256; v++) { acc += hist[v]; if (acc > cut) { lo = v; break; } }
     acc = 0;
     for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cut) { hi = v; break; } }
+    // Shadow lift only for dark frames; a well-exposed one is just stretched.
+    long sum = 0;
+    for (int v = 0; v < 256; v++) sum += (long)v * hist[v];
+    const float mean  = (float)sum / n;
+    const float gamma = mean < 50 ? 0.5f : (mean < 80 ? 0.75f : 1.0f);
     uint8_t lut[256];
     const bool stretch = hi - lo >= 8;
     for (int v = 0; v < 256; v++) {
         float x = stretch ? (float)(v - lo) / (hi - lo) : v / 255.0f;
         x = x < 0 ? 0 : x > 1 ? 1 : x;
-        lut[v] = (uint8_t)(255.0f * std::sqrt(x) + 0.5f);  // gamma 0.5 lifts shadows (backlit faces)
+        lut[v] = (uint8_t)(255.0f * std::pow(x, gamma) + 0.5f);  // gamma 0.5 lifts shadows (backlit faces)
     }
     for (int i = 0; i < n * 3; i++) rgb[i] = lut[rgb[i]];
 }

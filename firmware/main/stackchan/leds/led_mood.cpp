@@ -115,4 +115,32 @@ Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms)
     return f;
 }
 
+Frame renderRainbow(uint32_t t_ms)
+{
+    Frame f;
+    if (t_ms >= kRainbowMs) return f;
+    // Fade in and out so it starts and ends soft.
+    float env = 1.0f;
+    if (t_ms < 200) env = t_ms / 200.0f;
+    else if (t_ms > kRainbowMs - 400) env = (kRainbowMs - t_ms) / 400.0f;
+    for (int i = 0; i < kLedCount; i++) {
+        const int pos = i % kStripCount;  // mirrored strips
+        float h = std::fmod(pos / (float)kStripCount + t_ms / 900.0f, 1.0f) * 6.0f;
+        const int sec = (int)h;
+        const float x = h - sec;
+        float r = 0, g = 0, b = 0;
+        switch (sec % 6) {
+            case 0: r = 1; g = x; break;
+            case 1: r = 1 - x; g = 1; break;
+            case 2: g = 1; b = x; break;
+            case 3: g = 1 - x; b = 1; break;
+            case 4: r = x; b = 1; break;
+            default: r = 1; b = 1 - x; break;
+        }
+        const float k = env * kMaxLevel;
+        f.led[i] = {(uint8_t)(r * k), (uint8_t)(g * k), (uint8_t)(b * k)};
+    }
+    return f;
+}
+
 }  // namespace stackchan::leds
