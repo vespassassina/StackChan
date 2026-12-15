@@ -2,7 +2,6 @@
 #include "face_pid.h"
 #include "frame_convert.h"
 #include "scan_plan.h"
-#include "mic_service.h"
 #include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
@@ -124,8 +123,6 @@ static void task(void*)
             if (g_search.exchange(false) || wake) {
                 searching   = true;
                 searchStart = now;
-                // A voice we heard clearly beats a blind sweep: face it, then look.
-                if (wake && !seen && turnToVoice()) searching = false;
             }
             g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
             wasListening = listening;

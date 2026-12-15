@@ -5,7 +5,6 @@
  */
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
-#include <stackchan/tracking/mic_service.h>
 #include "hal.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
@@ -112,7 +111,7 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
 
-    mclog::tagInfo(_tag, "add robot.search_face, face_state, voice_direction tools");
+    mclog::tagInfo(_tag, "add robot.search_face, face_state tools");
     mcp_server.AddTool("self.robot.search_face",
                        "Sweep the head slowly around the room looking for a face; it locks on and follows when one "
                        "appears. Use when asked to look for or find the person.",
@@ -133,21 +132,6 @@ void Hal::xiaozhi_mcp_init()
                                     f.searching ? "true" : "false", f.offsetX, f.offsetY);
                            return std::string(b);
                        });
-    mcp_server.AddTool("self.robot.voice_direction",
-                       "Which way the last voice came from, from the two microphones. action: read (default) "
-                       "returns degrees (positive: left of the robot's front) or says none heard; turn also turns "
-                       "the head toward it.",
-                       PropertyList({Property("action", kPropertyTypeString, std::string("read"))}),
-                       [](const PropertyList& properties) -> ReturnValue {
-                           auto a = properties["action"].value<std::string>();
-                           if (a == "turn") return stackchan::tracking::turnToVoice();
-                           float deg;
-                           if (!stackchan::tracking::voiceBearing(deg)) return std::string("{\"heard\":false}");
-                           char b[64];
-                           snprintf(b, sizeof b, "{\"heard\":true,\"degrees\":%.0f}", deg);
-                           return std::string(b);
-                       });
-
     mclog::tagInfo(_tag, "add robot.set_led_color tool");
     mcp_server.AddTool(
         "self.robot.set_led_color",

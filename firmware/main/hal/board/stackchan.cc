@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <mutex>
 #include "stackchan_camera.h"
-#include <stackchan/tracking/mic_service.h>
 #include "hal_bridge.h"
 #include <hal/hal.h>
 
@@ -699,23 +698,9 @@ public:
         GetHAL().requestAppSetup();
     }
 
-    // Tap the raw interleaved mic block so the head can turn toward a voice (U6).
-    class TappedCodec : public CoreS3AudioCodec {
-    public:
-        using CoreS3AudioCodec::CoreS3AudioCodec;
-        bool InputData(std::vector<int16_t>& data) override
-        {
-            const bool ok = CoreS3AudioCodec::InputData(data);
-            if (ok && input_channels() >= 2)
-                stackchan::tracking::micTapFeed(data.data(), data.size() / input_channels(), input_channels(),
-                                                input_sample_rate());
-            return ok;
-        }
-    };
-
     virtual AudioCodec* GetAudioCodec() override
     {
-        static TappedCodec audio_codec(i2c_bus_, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
+        static CoreS3AudioCodec audio_codec(i2c_bus_, AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
                                             AUDIO_I2S_GPIO_MCLK, AUDIO_I2S_GPIO_BCLK, AUDIO_I2S_GPIO_WS,
                                             AUDIO_I2S_GPIO_DOUT, AUDIO_I2S_GPIO_DIN, AUDIO_CODEC_AW88298_ADDR,
                                             AUDIO_CODEC_ES7210_ADDR, AUDIO_INPUT_REFERENCE, 60.0f);

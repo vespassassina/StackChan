@@ -73,11 +73,3 @@ target_include_directories(frame_convert_test PRIVATE ../main)
 target_compile_features(frame_convert_test PRIVATE cxx_std_17)
 add_test(NAME frame_convert_test COMMAND $<TARGET_FILE:frame_convert_test>)
 
-add_executable(mic_bearing_test
-    mic_bearing_test.cpp
-    ../main/stackchan/tracking/mic_bearing.cpp
-    ../main/stackchan/tracking/doa.cpp
-)
-target_include_directories(mic_bearing_test PRIVATE ../main)
-target_compile_features(mic_bearing_test PRIVATE cxx_std_17)
-add_test(NAME mic_bearing_test COMMAND $<TARGET_FILE:mic_bearing_test>)

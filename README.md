@@ -15,7 +15,7 @@ servers. The upstream README follows below.
 | U3 | Night mode: sleepy face, dimmed screen | built; device check pending |
 | U4 | Screen cards: pomodoro (done, built); timer, QR, weather | pomodoro built; device check pending |
 | U5 | Faces and themes | theme table tested; not wired to the face yet |
-| U6 | Head turns toward the voice | built; turns on wake word if both mic channels agree; device check pending |
+| U6 | Head turns toward the voice | removed: the board's second mic channel is an echo reference, so bearing is impossible |
 | U7 | On-device face tracking | on by default; slow search sweep at boot, touch, wake word; face lock not yet confirmed on device |
 | U8 | Look on demand (camera to the brain) | stock `self.camera.take_photo` tool present; needs a server vision endpoint; unchecked |
 
