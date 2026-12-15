@@ -8,5 +8,8 @@ void pomodoroStart();
 void pomodoroStop();
 bool pomodoroRunning();
 void pomodoroTick();
+// Phase name ("Focus"/"Break"/...), seconds left in it and finished focus blocks. Empty name when stopped.
+struct PomodoroStatus { const char* phase; unsigned remainingSeconds; int completed; };
+PomodoroStatus pomodoroStatus();
 
 }  // namespace stackchan::cards

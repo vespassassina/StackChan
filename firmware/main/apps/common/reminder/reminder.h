@@ -16,6 +16,7 @@ struct ReminderInfo_t {
     uint32_t durationMs = 0;
     std::string message;
     bool repeat = false;
+    uint32_t remainingMs = 0;
 };
 
 uitk::Signal<int, std::string_view>& on_reminder_triggered();

@@ -394,6 +394,8 @@ void Hal::xiaozhi_mcp_init()
                                result_json += fmt::format(R"({{"id": {}, "duration_ms": {}, "message": "{}", "repeat": {}}})", r.id,
                                                           r.durationMs, stackchan::jsonEscape(r.message),
                                                           r.repeat ? "true" : "false");
+                               result_json.insert(result_json.size() - 1,
+                                                  fmt::format(R"(, "remaining_s": {})", (r.remainingMs + 999) / 1000));
                                if (i < reminders.size() - 1) {
                                    result_json += ", ";
                                }
@@ -401,6 +403,30 @@ void Hal::xiaozhi_mcp_init()
                            result_json += "]";
                            mclog::tagInfo(_tag, "get_reminders result: {}", result_json);
                            return result_json;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.get_pomodoro, show_message tools");
+    mcp_server.AddTool("self.robot.get_pomodoro",
+                       "Pomodoro state: running, phase (Focus/Break/Long break), seconds left, finished focus blocks.",
+                       std::vector<Property>{}, [](const PropertyList&) -> ReturnValue {
+                           LvglLockGuard lock;
+                           auto st = stackchan::cards::pomodoroStatus();
+                           char b[120];
+                           snprintf(b, sizeof b, "{\"running\":%s,\"phase\":\"%s\",\"remaining_s\":%u,\"completed\":%d}",
+                                    st.phase[0] ? "true" : "false", st.phase, st.remainingSeconds, st.completed);
+                           return std::string(b);
+                       });
+    mcp_server.AddTool("self.robot.show_message",
+                       "Show a short text on the robot's screen for a few seconds (a banner). Use it for things worth "
+                       "seeing, not hearing: a result, a number, a link name. text is cut at 120 characters; seconds 1..30.",
+                       PropertyList({Property("text", kPropertyTypeString),
+                                     Property("seconds", kPropertyTypeInteger, 4, 1, 30)}),
+                       [](const PropertyList& pr) -> ReturnValue {
+                           auto text = pr["text"].value<std::string>();
+                           if (text.size() > 120) text.resize(120);
+                           LvglLockGuard lock;
+                           view::pop_a_toast(text, view::ToastType::Info, pr["seconds"].value<int>() * 1000u);
+                           return true;
                        });
 
     mclog::tagInfo(_tag, "add robot.stop_reminder tool");
