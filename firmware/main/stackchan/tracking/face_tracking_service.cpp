@@ -29,7 +29,7 @@ static std::atomic<float> g_ex{0}, g_ey{0};
 
 constexpr int kW         = 320;
 constexpr int kH         = 240;
-constexpr int kPeriodMs  = 200;  // ~5 Hz
+constexpr int kPeriodMs  = 100;  // inference adds its own time
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 300;
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial

@@ -58,6 +58,8 @@ static void _head_touch_update_task(void* param)
                 stackchan::events::onTouch();
                 stackchan::tracking::requestFaceSearch();
             }
+            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward || events[i] == G::LongPress)
+                stackchan::events::onPet();
             // Two quick taps on the head: talk without the wake word.
             if (events[i] == G::DoubleTap) hal_bridge::toggle_xiaozhi_chat_state();
             GetHAL().onHeadPetGesture.emit(gesture);

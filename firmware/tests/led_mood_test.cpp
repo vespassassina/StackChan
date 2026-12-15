@@ -178,7 +178,7 @@ int main()
     {
         auto peak = [](const Frame& f) { Rgb best{}; int m = -1; for (auto& x : f.led) { int v = x.r + x.g + x.b; if (v > m) { m = v; best = x; } } return best; };
         auto bright = [&](Cue c, uint32_t t) { Rgb x = peak(renderCue(c, t)); return x.r + x.g + x.b; };
-        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch}) {
+        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch, Cue::Cuddle}) {
             assert(cueDurationMs(c) > 0);
             assert(bright(c, cueDurationMs(c) + 5) == 0);          // ends dark
             bool any = false;
@@ -195,6 +195,18 @@ int main()
         assert(o.r > 20 && o.g > 0 && o.g < o.r && o.b == 0);
         Rgb w = peak(renderCue(Cue::Touch, 75));
         assert(w.r > 20 && w.r == w.g && w.g == w.b);
+        // Cuddle: dark pink, fades in, holds ~1 s, fades out.
+        Rgb p = peak(renderCue(Cue::Cuddle, 900));
+        assert(p.r > 20 && p.b > 0 && p.g < p.b && p.b < p.r);
+        assert(bright(Cue::Cuddle, 100) < bright(Cue::Cuddle, 900));
+        assert(bright(Cue::Cuddle, 900) == bright(Cue::Cuddle, 1500));
+        assert(bright(Cue::Cuddle, cueDurationMs(Cue::Cuddle) - 100) < bright(Cue::Cuddle, 1500));
+        // Sweep: white on both sides, moves, symmetric.
+        {
+            Frame a = renderSweep(0), b = renderSweep(kSweepPeriodMs / 2);
+            assert(a.led[0].r > 0 && a.led[6].r == a.led[0].r && a.led[0].r == a.led[0].g);
+            assert(b.led[5].r > 0 && b.led[11].r == b.led[5].r && b.led[0].r == 0);
+        }
         // Low battery cue is quick: three blinks inside the first second.
         int blinks = 0; bool was = false;
         for (uint32_t t = 0; t < cueDurationMs(Cue::LowBattery); t += 10) { bool on = bright(Cue::LowBattery, t) > 20; if (on && !was) blinks++; was = on; }

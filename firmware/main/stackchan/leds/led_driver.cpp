@@ -31,6 +31,7 @@ static std::atomic<uint32_t> g_cue_at{0};
 static std::atomic<uint8_t> g_cue{0};
 static std::atomic<bool> g_searching{false};
 static std::atomic<bool> g_alarm{false};
+static std::atomic<bool> g_sweep{false};
 
 void playCue(Cue c)
 {
@@ -41,6 +42,11 @@ void playCue(Cue c)
 void flashFound()
 {
     playCue(Cue::Found);
+}
+
+void setSweep(bool on)
+{
+    g_sweep = on;
 }
 
 void setAlarm(bool on)
@@ -68,6 +74,8 @@ void tick()
     const uint32_t rb = g_rainbow_at.load();
     if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
         f = renderRainbow(now - (rb - 1));
+    } else if (g_sweep.load()) {
+        f = renderSweep(now);
     } else if (g_alarm.load()) {
         f = renderAlarm(now);
     } else if (const uint32_t cu = g_cue_at.load();

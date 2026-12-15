@@ -542,6 +542,15 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     bool is_idle      = false;
     bool is_listening = false;
 
+    {
+        // Any interaction starting (wake word, double tap) flashes yellow twice.
+        static bool s_was_listening = false;
+        const bool now_listening    = strcmp(status, Lang::Strings::LISTENING) == 0;
+        if (now_listening && !s_was_listening) stackchan::leds::playCue(stackchan::leds::Cue::Found);
+        s_was_listening = now_listening;
+    }
+    if (strcmp(status, Lang::Strings::OTA_UPGRADE) == 0) stackchan::leds::setSweep(true);
+
     if (strcmp(status, Lang::Strings::ERROR) == 0) {
         stackchan::leds::playCue(stackchan::leds::Cue::Error);
     }

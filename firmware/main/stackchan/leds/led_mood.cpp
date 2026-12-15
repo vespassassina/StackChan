@@ -166,6 +166,8 @@ static float bursts(uint32_t t, uint32_t burst_ms, int n)
     return std::sin(kPi * p / (float)burst_ms);
 }
 
+static constexpr uint32_t kCuddleFadeMs = 700, kCuddleHoldMs = 1000;
+
 uint32_t cueDurationMs(Cue c)
 {
     switch (c) {
@@ -173,6 +175,7 @@ uint32_t cueDurationMs(Cue c)
         case Cue::Error:      return 750;
         case Cue::LowBattery: return 720;
         case Cue::Touch:      return 200;
+        case Cue::Cuddle:     return kCuddleFadeMs * 2 + kCuddleHoldMs;
     }
     return 0;
 }
@@ -184,8 +187,32 @@ Frame renderCue(Cue c, uint32_t t)
         case Cue::Error:      return tinted(bursts(t, 250, 2), 1.0f, 0.0f, 0.0f);
         case Cue::LowBattery: return tinted(bursts(t, 120, 3), 1.0f, 0.4f, 0.0f);
         case Cue::Touch:      return tinted(0.6f * bursts(t, 200, 1), 1.0f, 1.0f, 1.0f);
+        case Cue::Cuddle: {  // dark pink: fade in, hold, fade out
+            float w = 0;
+            if (t < kCuddleFadeMs) w = t / (float)kCuddleFadeMs;
+            else if (t < kCuddleFadeMs + kCuddleHoldMs) w = 1;
+            else if (t < cueDurationMs(Cue::Cuddle)) w = (cueDurationMs(Cue::Cuddle) - t) / (float)kCuddleFadeMs;
+            return tinted(w, 1.0f, 0.04f, 0.22f);
+        }
     }
     return Frame{};
+}
+
+Frame renderSweep(uint32_t t_ms)
+{
+    // Comet position bounces 0..5 and back; a short tail behind it. Same spot on both sides.
+    const int n    = kLedCount / 2;
+    const float ph = (t_ms % kSweepPeriodMs) / (float)kSweepPeriodMs;
+    const float x  = (ph < 0.5f ? ph * 2 : 2 - ph * 2) * (n - 1);
+    Frame f{};
+    for (int i = 0; i < n; i++) {
+        float w = 1.0f - std::fabs(i - x) / 1.6f;
+        if (w <= 0) continue;
+        Frame one = tinted(w, 1.0f, 1.0f, 1.0f);
+        f.led[i]     = one.led[0];
+        f.led[i + n] = one.led[0];
+    }
+    return f;
 }
 
 Frame renderFlash(uint32_t t_ms) { return renderCue(Cue::Found, t_ms); }

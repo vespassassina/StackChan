@@ -17,7 +17,9 @@ float FaceTracker::step(float err, float sign, float& integral, float& prev, int
     const float d  = dt > 0 ? (err - prev) / dt : 0.0f;
     prev           = err;
     // Mostly proportional; a little I for steady offsets, D to damp overshoot.
-    const float u = 60.0f * err + 20.0f * integral + 2.0f * d;
+    (void)d;
+    // Offset 1.0 is about 300 units (half the field of view): 150/unit closes half the error per frame.
+    const float u = 150.0f * err + 30.0f * integral;
     return clampf(sign * u, -kMaxStepUnits, kMaxStepUnits);
 }
 

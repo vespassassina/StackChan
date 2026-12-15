@@ -14,7 +14,7 @@ constexpr ScanPose kScanPoses[] = {
     {0, 450}, {-600, 450}, {600, 450}, {600, 300}, {-600, 300}, {0, 450},
 };
 constexpr int kScanPoseCount = sizeof(kScanPoses) / sizeof(kScanPoses[0]);
-constexpr int kScanHoldMs    = 3000;  // slow, still head: the detector needs a sharp frame
+constexpr int kScanHoldMs    = 2000;  // slow, still head: the detector needs a sharp frame
 constexpr int kScanSpeed     = 100;   // servo speed while searching (tracking uses 300)
 
 // Returns false once the sweep is over.

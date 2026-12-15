@@ -221,6 +221,13 @@ void onTouch()
     greet();
 }
 
+void onPet()
+{
+    static Cooldown once(3000);
+    if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
+        stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
+}
+
 void onHandNear()
 {
     if (g_alarm.ringing(GetHAL().millis())) {
