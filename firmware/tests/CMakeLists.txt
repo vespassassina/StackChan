@@ -124,3 +124,8 @@ add_executable(behaviour_codec_test behaviour_codec_test.cpp)
 target_include_directories(behaviour_codec_test PRIVATE ../main)
 target_compile_features(behaviour_codec_test PRIVATE cxx_std_17)
 add_test(NAME behaviour_codec_test COMMAND $<TARGET_FILE:behaviour_codec_test>)
+
+add_executable(sleep_memo_test sleep_memo_test.cpp)
+target_include_directories(sleep_memo_test PRIVATE ../main)
+target_compile_features(sleep_memo_test PRIVATE cxx_std_17)
+add_test(NAME sleep_memo_test COMMAND $<TARGET_FILE:sleep_memo_test>)

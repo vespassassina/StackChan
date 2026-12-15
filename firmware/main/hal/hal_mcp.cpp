@@ -9,6 +9,8 @@
 #include <stackchan/modifiers/idle_params.h>
 #include <stackchan/json/json_escape.h>
 #include <stackchan/sensors/light_state.h>
+#include <stackchan/modifiers/sleep_memo.h>
+#include <mutex>
 #include <cmath>
 #include "local_api/local_api.h"
 #include "behaviour_store.h"
@@ -270,6 +272,38 @@ void Hal::xiaozhi_mcp_init()
                        [](const PropertyList& properties) -> ReturnValue {
                            stackchan::sensors::autoDimEnabled.store(properties["enabled"].value<bool>());
                            behaviour_store::save();
+                           return true;
+                       });
+    mcp_server.AddTool("self.robot.sleep",
+                       "Put the robot to sleep (on: true) or wake it (on: false). Asleep: screen off, LEDs off, "
+                       "head still, no face tracking. Waking restores all of it. Not saved over a reboot.",
+                       PropertyList({Property("on", kPropertyTypeBoolean, true)}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           struct Before { IdleParams idle; uint8_t backlight; bool tracking; };
+                           static SleepMemo<Before> memo;
+                           static std::mutex mu;
+                           std::lock_guard<std::mutex> lock(mu);
+                           if (properties["on"].value<bool>()) {
+                               Before b{idleParams(), GetHAL().getBackLightBrightness(),
+                                        stackchan::tracking::faceState().tracking};
+                               if (!memo.sleep(b)) return true;  // already asleep
+                               IdleParams off = b.idle;
+                               off.enabled    = false;
+                               setIdleParams(off);
+                               stackchan::tracking::setFaceTracking(false);
+                               stackchan::sensors::asleep.store(true);
+                               GetHAL().setBackLightBrightness(0, false);
+                               LvglLockGuard g;
+                               GetStackChan().leftNeonLight().setColor(0, 0, 0);
+                               GetStackChan().rightNeonLight().setColor(0, 0, 0);
+                               return true;
+                           }
+                           auto b = memo.wake();
+                           if (!b) return true;  // already awake
+                           stackchan::sensors::asleep.store(false);
+                           setIdleParams(b->idle);
+                           GetHAL().setBackLightBrightness(b->backlight, false);
+                           if (b->tracking) stackchan::tracking::setFaceTracking(true);
                            return true;
                        });
     mcp_server.AddTool("self.robot.get_status",

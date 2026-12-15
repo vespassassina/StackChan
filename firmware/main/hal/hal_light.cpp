@@ -22,6 +22,7 @@ std::atomic<int> proxRaw{0};
 std::atomic<bool> proxNear{false};
 std::atomic<float> accelX{0.0f}, accelY{0.0f}, accelZ{0.0f};
 std::atomic<bool> autoDimEnabled{true};
+std::atomic<bool> asleep{false};
 }  // namespace stackchan::sensors
 
 static const std::string_view _tag = "HAL-Light";
@@ -72,7 +73,7 @@ void lightTask(void*)
             roomLux.store(lux);
             proxRaw.store(raw);
 
-            if (autoDimEnabled.load()) {
+            if (autoDimEnabled.load() && !asleep.load()) {
                 int level = dim.update(lux, GetHAL().getBackLightBrightness(), nightActive.load());
                 if (level >= 0) GetHAL().setBackLightBrightness((uint8_t)level, false);
             }

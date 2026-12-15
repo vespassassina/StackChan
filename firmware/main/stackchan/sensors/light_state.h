@@ -6,6 +6,7 @@ namespace stackchan::sensors {
 extern std::atomic<bool> nightActive;  // set by night mode in hal.cpp
 extern std::atomic<float> roomLux;     // smoothed room light, for tools and logs
 extern std::atomic<bool> autoDimEnabled;
+extern std::atomic<bool> asleep;       // sleep tool: the dim loop leaves the backlight alone
 extern std::atomic<int> proxRaw;       // LTR-553 proximity counts (idle noise 5..12, a hand at 3 cm ~100)
 extern std::atomic<bool> proxNear;     // something close to the sensor now
 extern std::atomic<float> accelX, accelY, accelZ;  // IMU, g
