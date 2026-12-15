@@ -20,7 +20,18 @@
  * @brief
  *
  */
-enum class HeadPetGesture { None, Press, Release, SwipeForward, SwipeBackward };
+enum class HeadPetGesture {
+    None,
+    Press,
+    Release,
+    SwipeForward,
+    SwipeBackward,
+    Tap,
+    DoubleTap,
+    LongPress,
+    DoubleSwipeForward,
+    DoubleSwipeBackward
+};
 
 /**
  * @brief
@@ -315,6 +326,7 @@ private:
     void head_touch_init();
     void io_expander_init();
     void imu_init();
+    void light_init();
     void rtc_init();
 };
 

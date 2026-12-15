@@ -31,7 +31,21 @@ void tick()
     last = now;
 
     State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
-    Frame f = render(s, now);
+    Frame f;
+    if (s.phase == Phase::Idle) {
+        // Idle: show the battery cue (charging glow, low-battery pulse). Poll slowly.
+        static Battery bat;
+        static uint32_t last_poll = 0, changed_at = 0;
+        if (last_poll == 0 || now - last_poll >= 5000) {
+            last_poll = now;
+            Battery nb{GetHAL().getBatteryLevel(), GetHAL().isBatteryCharging()};
+            if (nb.charging != bat.charging || changed_at == 0) changed_at = now;
+            bat = nb;
+        }
+        f = renderBattery(bat, now - changed_at, now);
+    } else {
+        f = render(s, now);
+    }
     if (prev_valid && std::memcmp(&f, &prev, sizeof(Frame)) == 0) return;
     prev       = f;
     prev_valid = true;

@@ -1,0 +1,54 @@
+// Pure head-touch gesture recognizer. Three zones in, gestures out.
+// Press, Release and Swipe* fire at once (as before). Tap, DoubleTap,
+// LongPress and DoubleSwipe* are new: a double tap emits Tap, Tap, DoubleTap.
+#pragma once
+#include <cstdint>
+
+namespace stackchan::touch {
+
+enum class Gesture : uint8_t {
+    None,
+    Press,
+    Release,
+    SwipeForward,
+    SwipeBackward,
+    Tap,
+    DoubleTap,
+    LongPress,
+    DoubleSwipeForward,
+    DoubleSwipeBackward,
+};
+
+struct Config {
+    int swipe_threshold      = 40;   // position delta, -100..100 scale
+    uint32_t tap_max_ms      = 400;  // longer than this is a hold, not a tap
+    uint32_t double_gap_ms   = 350;  // max release-to-press gap for a double
+    uint32_t long_press_ms   = 800;
+    uint32_t double_swipe_ms = 900;  // max swipe-to-swipe gap
+};
+
+constexpr int kMaxEvents = 4;
+
+class Recognizer {
+public:
+    explicit Recognizer(const Config& cfg = Config()) : _cfg(cfg) {}
+
+    // One sample per poll. Writes up to kMaxEvents gestures into out; returns count.
+    int update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[kMaxEvents]);
+
+private:
+    enum class State : uint8_t { Idle, Touched, Swiping };
+    Config _cfg;
+    State _state            = State::Idle;
+    int _start_pos          = 0;
+    uint32_t _press_ms      = 0;
+    bool _long_fired        = false;
+    bool _have_tap          = false;  // a tap is waiting for a second one
+    bool _second_tap        = false;
+    uint32_t _last_tap_ms   = 0;
+    int _last_swipe_dir     = 0;  // +1 forward, -1 backward
+    uint32_t _last_swipe_ms = 0;
+    bool _have_swipe        = false;
+};
+
+}  // namespace stackchan::touch

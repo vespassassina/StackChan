@@ -6,6 +6,7 @@
 #include "hal.h"
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/leds/led_driver.h>
+#include <stackchan/sensors/light_state.h>
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
@@ -40,6 +41,7 @@ void Hal::init()
     io_expander_init();
     rtc_init();
     imu_init();
+    light_init();
     servo_init();
     lvgl_init();
 }
@@ -168,6 +170,7 @@ static void _update_night_mode()
     const bool night = stackchan::motion::isNight(tm_local.tm_hour, tm_local.tm_min);
     if (night == in_night) return;
     in_night = night;
+    stackchan::sensors::nightActive.store(night);
 
     if (night) {
         saved_level = GetHAL().getBackLightBrightness();

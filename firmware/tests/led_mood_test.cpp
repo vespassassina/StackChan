@@ -80,6 +80,47 @@ int main()
                 for (auto& c : f.led) assert(c.r <= kMaxLevel && c.g <= kMaxLevel && c.b <= kMaxLevel);
             }
 
+    // Battery overlay (shown only while idle).
+    {
+        auto lit = [](const Frame& f) { int n = 0; for (auto& c : f.led) n += brightness(c) > 0; return n; };
+        // Healthy and unplugged: dark.
+        assert(lit(renderBattery({80, false}, 60000, 1000)) == 0);
+        // Just plugged in: green glow, symmetric, no red.
+        Frame c = renderBattery({50, true}, 1000, 700);
+        assert(lit(c) > 0);
+        for (auto& x : c.led) assert(x.g >= x.r && x.g >= x.b);
+        // Plugged in a while ago: goes dark again (no night light).
+        assert(lit(renderBattery({50, true}, 20000, 700)) == 0);
+        // Full: steady soft green for a short time, then dark.
+        assert(lit(renderBattery({100, true}, 1000, 1000)) > 0);
+        assert(lit(renderBattery({100, true}, 20000, 1000)) == 0);
+        // Low and unplugged: red pulse that comes and goes.
+        bool on = false, off = false;
+        for (uint32_t t = 0; t < 12000; t += 50) {
+            Frame f = renderBattery({10, false}, 60000, t);
+            if (lit(f) > 0) {
+                on = true;
+                for (auto& x : f.led) assert(x.r >= x.g && x.r >= x.b);
+            } else {
+                off = true;
+            }
+        }
+        assert(on && off);
+        // Low but charging is not an alarm.
+        for (uint32_t t = 0; t < 12000; t += 50) {
+            Frame f = renderBattery({10, true}, 60000, t);
+            for (auto& x : f.led) assert(x.r <= x.g);
+        }
+        // Brightness cap holds everywhere.
+        for (int lv = 0; lv <= 100; lv += 5)
+            for (int ch = 0; ch < 2; ch++)
+                for (uint32_t since = 0; since < 30000; since += 997)
+                    for (uint32_t t = 0; t < 12000; t += 101) {
+                        Frame f = renderBattery({(uint8_t)lv, (bool)ch}, since, t);
+                        for (auto& x : f.led) assert(x.r <= kMaxLevel && x.g <= kMaxLevel && x.b <= kMaxLevel);
+                    }
+    }
+
     std::puts("led_mood_test ok");
     return 0;
 }

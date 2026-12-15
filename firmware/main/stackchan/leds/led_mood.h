@@ -27,4 +27,14 @@ struct State {
 
 Frame render(const State& s, uint32_t t_ms);
 
+struct Battery {
+    uint8_t level = 100;  // percent
+    bool charging = false;
+};
+
+// Idle-time battery cue. since_change_ms: time since plug/unplug.
+// Plugged in: a green glow for 8 s, then dark (no night light).
+// Low and unplugged: a short red pulse every 6 s.
+Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms);
+
 }  // namespace stackchan::leds
