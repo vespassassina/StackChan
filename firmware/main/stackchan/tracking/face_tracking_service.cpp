@@ -138,8 +138,15 @@ static void task(void*)
             auto& res    = detector.run(img);
             Detection det;
             if (!res.empty()) {
-                auto best = std::max_element(res.begin(), res.end(),
-                                             [](const auto& a, const auto& b) { return a.score < b.score; });
+                // Scores saturate near 1.0, so rank by box area (nearest person) among confident faces.
+                auto area = [](const auto& r) {
+                    return r.box.size() >= 4 ? (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) : 0;
+                };
+                auto best = std::max_element(res.begin(), res.end(), [&](const auto& a, const auto& b) {
+                    const bool ca = a.score >= 0.6f, cb = b.score >= 0.6f;
+                    if (ca != cb) return !ca;
+                    return area(a) < area(b);
+                });
                 if (best->box.size() >= 4) {
                     auto o   = boxOffset(best->box[0], best->box[1], best->box[2], best->box[3], kW, kH);
                     det      = {true, o.x, o.y, (float)(best->box[2] - best->box[0]) / kW, best->score};
@@ -152,6 +159,10 @@ static void task(void*)
                 ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
                          camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
                          res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey, (int)filter.locked());
+            if (n % 5 == 0)
+                for (auto& r : res)
+                    if (r.box.size() >= 4)
+                        ESP_LOGI(TAG, "  face box=%d,%d,%d,%d score=%.2f", r.box[0], r.box[1], r.box[2], r.box[3], r.score);
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;
