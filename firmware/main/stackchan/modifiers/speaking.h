@@ -85,7 +85,8 @@ private:
     void perform_subtle_speaking_motion(Modifiable& stackchan)
     {
         auto& motion = stackchan.motion();
-        if (motion.isMoving()) {
+        // The face tracker holds the lock while it follows a face: no random drift then.
+        if (motion.isMoving() || motion.isModifyLocked()) {
             return;
         }
 

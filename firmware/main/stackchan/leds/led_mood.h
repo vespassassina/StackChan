@@ -42,7 +42,7 @@ constexpr uint32_t kRainbowMs = 1800;
 Frame renderRainbow(uint32_t t_ms);
 
 // One-shot cues. Found: yellow x2. Error: red x2. LowBattery: quick orange x3. Touch: one white blink.
-enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle };
+enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle, Interact, Wave };  // Interact: blue x2 fast. Wave: white x2 fast.
 uint32_t cueDurationMs(Cue c);
 Frame renderCue(Cue c, uint32_t t_ms);
 constexpr uint32_t kFlashMs = 750;  // Found
@@ -52,6 +52,8 @@ constexpr uint32_t kSweepPeriodMs = 1400;
 Frame renderSweep(uint32_t t_ms);  // white comet running back and forth on both sides (firmware update)
 constexpr uint32_t kAlarmPeriodMs = 1200;
 Frame renderAlarm(uint32_t t_ms);
+// Interaction on: a steady blue pulse.
+Frame renderInteract(uint32_t t_ms);
 // Search: yellow breathing while the robot looks for a face.
 Frame renderSearch(uint32_t t_ms);
 // Standby: a very slow, soft blue pulse when nothing else is going on.

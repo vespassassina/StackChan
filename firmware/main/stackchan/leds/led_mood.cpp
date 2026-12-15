@@ -175,6 +175,8 @@ uint32_t cueDurationMs(Cue c)
         case Cue::Error:      return 750;
         case Cue::LowBattery: return 720;
         case Cue::Touch:      return 200;
+        case Cue::Interact:   return 600;
+        case Cue::Wave:       return 600;
         case Cue::Cuddle:     return kCuddleFadeMs * 2 + kCuddleHoldMs;
     }
     return 0;
@@ -186,6 +188,8 @@ Frame renderCue(Cue c, uint32_t t)
         case Cue::Found:      return tinted(bursts(t, 250, 2), 1.0f, 0.7f, 0.0f);
         case Cue::Error:      return tinted(bursts(t, 250, 2), 1.0f, 0.0f, 0.0f);
         case Cue::LowBattery: return tinted(bursts(t, 120, 3), 1.0f, 0.4f, 0.0f);
+        case Cue::Interact:   return tinted(bursts(t, 150, 2), 0.0f, 0.2f, 1.0f);
+        case Cue::Wave:       return tinted(bursts(t, 150, 2), 1.0f, 1.0f, 1.0f);
         case Cue::Touch:      return tinted(0.6f * bursts(t, 200, 1), 1.0f, 1.0f, 1.0f);
         case Cue::Cuddle: {  // dark pink: fade in, hold, fade out
             float w = 0;
@@ -220,6 +224,12 @@ Frame renderFlash(uint32_t t_ms) { return renderCue(Cue::Found, t_ms); }
 Frame renderAlarm(uint32_t t_ms)
 {
     return tinted(bursts(t_ms % kAlarmPeriodMs, 200, 2), 1.0f, 1.0f, 1.0f);
+}
+
+Frame renderInteract(uint32_t t_ms)
+{
+    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 1600) / 1600.0f);
+    return tinted(0.15f + 0.85f * w, 0.0f, 0.2f, 1.0f);
 }
 
 Frame renderSearch(uint32_t t_ms)

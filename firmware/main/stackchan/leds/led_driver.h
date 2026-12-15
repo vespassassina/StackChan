@@ -12,6 +12,7 @@ void flashFound();            // face found: yellow double flash
 void setSweep(bool on);       // firmware update: white comet both sides
 void setAlarm(bool on);       // timer done: white blinks until cleared
 void setSearching(bool on);   // looking for a face: yellow pulse
+void setSleeping(bool on);    // sleepy: idle LEDs fully off
 void tick();  // call often; renders at ~25 Hz and only writes when the frame changed
 
 }  // namespace stackchan::leds

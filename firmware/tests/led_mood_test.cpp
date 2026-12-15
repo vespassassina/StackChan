@@ -178,7 +178,7 @@ int main()
     {
         auto peak = [](const Frame& f) { Rgb best{}; int m = -1; for (auto& x : f.led) { int v = x.r + x.g + x.b; if (v > m) { m = v; best = x; } } return best; };
         auto bright = [&](Cue c, uint32_t t) { Rgb x = peak(renderCue(c, t)); return x.r + x.g + x.b; };
-        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch, Cue::Cuddle}) {
+        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch, Cue::Cuddle, Cue::Interact, Cue::Wave}) {
             assert(cueDurationMs(c) > 0);
             assert(bright(c, cueDurationMs(c) + 5) == 0);          // ends dark
             bool any = false;
@@ -195,6 +195,15 @@ int main()
         assert(o.r > 20 && o.g > 0 && o.g < o.r && o.b == 0);
         Rgb w = peak(renderCue(Cue::Touch, 75));
         assert(w.r > 20 && w.r == w.g && w.g == w.b);
+        // Interact: blue only, a pulse that never goes fully dark; Wave: white.
+        Rgb bl = peak(renderCue(Cue::Interact, 75));
+        assert(bl.b > 20 && bl.r == 0 && bl.b > bl.g);
+        Rgb wv = peak(renderCue(Cue::Wave, 75));
+        assert(wv.r > 20 && wv.r == wv.g && wv.g == wv.b);
+        for (uint32_t t = 0; t < 3200; t += 40) {
+            Rgb x = peak(renderInteract(t));
+            assert(x.b > 5 && x.r == 0 && x.b >= x.g);
+        }
         // Cuddle: dark pink, fades in, holds ~1 s, fades out.
         Rgb p = peak(renderCue(Cue::Cuddle, 900));
         assert(p.r > 20 && p.b > 0 && p.g < p.b && p.b < p.r);

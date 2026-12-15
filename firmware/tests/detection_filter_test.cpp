@@ -64,6 +64,13 @@ int main()
         auto r = f.update(face(0.6f, 0));
         assert(r.seen);
     }
+    // The head turns toward a locked face: the face jumps ~0.5 in the image, lock holds at once.
+    {
+        DetectionFilter f;
+        f.update(face(-0.66f, 0.6f)); f.update(face(-0.66f, 0.6f));
+        auto r = f.update(face(-0.2f, 0.3f));
+        assert(r.seen && r.x < 0.0f);
+    }
     puts("detection_filter_test ok");
     return 0;
 }

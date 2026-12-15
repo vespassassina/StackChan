@@ -12,6 +12,8 @@
 #include <driver/gpio.h>
 #include <esp_event.h>
 #include <application.h>
+#include "assets/lang_config.h"
+#include <assets/assets.h>
 #include <board.h>
 #include <display.h>
 #include <mutex>
@@ -149,6 +151,21 @@ void app_play_sound(const std::string_view& sound)
 {
     auto& app = Application::GetInstance();
     app.PlaySound(sound);
+}
+
+void app_play_popup()
+{
+    Application::GetInstance().PlaySound(Lang::Sounds::OGG_POPUP);
+}
+
+void app_play_popdown()
+{
+    Application::GetInstance().PlaySound(OGG_POPDOWN);
+}
+
+void app_notify_agent(const std::string& text)
+{
+    Application::GetInstance().NotifyAgent(text);
 }
 
 }  // namespace hal_bridge

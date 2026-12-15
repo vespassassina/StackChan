@@ -342,6 +342,7 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
         else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
         stackchan::leds::setMood(mood);
+        stackchan::leds::setSleeping(mood == Mood::Sleepy);
     }
 
     // Map emotion string to stackchan::Emotion
@@ -515,6 +516,7 @@ void StackChanAvatarDisplay::SetTheme(Theme* theme)
 #include <hal/board/hal_bridge.h>
 static bool _is_xiaozhi_ready = false;
 static bool _is_xiaozhi_idle  = false;
+static bool s_interacted = false;  // a conversation ran since the last idle
 bool hal_bridge::is_xiaozhi_ready()
 {
     return _is_xiaozhi_ready;
@@ -546,7 +548,8 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         // Any interaction starting (wake word, double tap) flashes yellow twice.
         static bool s_was_listening = false;
         const bool now_listening    = strcmp(status, Lang::Strings::LISTENING) == 0;
-        if (now_listening && !s_was_listening) stackchan::leds::playCue(stackchan::leds::Cue::Found);
+        if (now_listening && !s_was_listening) stackchan::leds::playCue(stackchan::leds::Cue::Interact);
+        if (now_listening) s_interacted = true;
         s_was_listening = now_listening;
     }
     if (strcmp(status, Lang::Strings::OTA_UPGRADE) == 0) stackchan::leds::setSweep(true);
@@ -604,6 +607,11 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             idle_expression_modifier_id_ = stackchan.addModifier(std::make_unique<IdleExpressionModifier>());
         }
 
+        // Interaction over: the downward twin of the wake-word popup.
+        if (s_interacted) {
+            s_interacted = false;
+            hal_bridge::app_play_popdown();
+        }
         _is_xiaozhi_idle = true;
     } else {
         // Stop idle motion

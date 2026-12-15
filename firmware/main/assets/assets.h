@@ -27,6 +27,12 @@ static const std::string_view OGG_HI{
     static_cast<const char*>(ogg_hi_start),
     static_cast<size_t>(ogg_hi_end - ogg_hi_start)};
 
+extern const char ogg_popdown_start[] asm("_binary_popdown_ogg_start");
+extern const char ogg_popdown_end[] asm("_binary_popdown_ogg_end");
+static const std::string_view OGG_POPDOWN{
+    static_cast<const char*>(ogg_popdown_start),
+    static_cast<size_t>(ogg_popdown_end - ogg_popdown_start)};
+
 namespace assets {
 
 lv_image_dsc_t get_image(std::string_view name);

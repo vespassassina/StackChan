@@ -57,6 +57,7 @@ void Hal::init()
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_timer.h>
+#include <esp_random.h>
 #include <esp_mac.h>
 
 void Hal::delay(std::uint32_t ms)
@@ -208,7 +209,7 @@ static void greet()
     if (!hal_bridge::is_xiaozhi_idle()) return;
     if (!g_greet.allow(GetHAL().millis())) return;
     stackchan::leds::playRainbow();
-    hal_bridge::app_play_sound(OGG_HI);
+    hal_bridge::app_play_popup();  // same "wowoop" as the wake word
 }
 
 void onTouch()
@@ -218,6 +219,13 @@ void onTouch()
         return;
     }
     stackchan::leds::playCue(stackchan::leds::Cue::Touch);
+    if (!hal_bridge::is_xiaozhi_idle()) {
+        // Mid-conversation: cuts the agent's speech and tells it.
+        static Cooldown touchOnce(3000);
+        if (touchOnce.allow(GetHAL().millis()))
+            hal_bridge::app_notify_agent("The user just touched you.");
+        return;
+    }
     greet();
 }
 
@@ -225,13 +233,26 @@ void onPet()
 {
     static Cooldown once(3000);
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
+    {
         stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
+        if (!hal_bridge::is_xiaozhi_idle())
+            hal_bridge::app_notify_agent("The user is cuddling and petting you.");
+    }
 }
 
 void onHandNear()
 {
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
+        return;
+    }
+    if (!hal_bridge::is_xiaozhi_idle()) {
+        // Mid-conversation: acknowledge and let the agent react.
+        static Cooldown waveOnce(8000);
+        if (waveOnce.allow(GetHAL().millis())) {
+            stackchan::leds::playCue(stackchan::leds::Cue::Wave);
+            hal_bridge::app_notify_agent("The user just waved at you.");
+        }
         return;
     }
     greet();

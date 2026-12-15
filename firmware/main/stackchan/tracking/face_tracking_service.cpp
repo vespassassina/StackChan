@@ -160,7 +160,8 @@ static void task(void*)
             const bool listening = Application::GetInstance().GetDeviceState() == kDeviceStateListening;
             const bool wake = listening && !wasListening;
             if (g_search.exchange(false) || wake) {
-                searching   = true;
+                // Already on a face: stay on it (an interaction must not scan away from the user).
+                searching   = !seen;
                 searchStart = now;
             }
             g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
@@ -196,8 +197,8 @@ static void task(void*)
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
-                if (n % 5 == 0)
-                    ESP_LOGI(TAG, "track cur=%d,%d delta=%d,%d -> %d,%d", m.getCurrentYawAngle(),
+                if (true)
+                    ESP_LOGI(TAG, "track off=%.2f,%.2f cur=%d,%d delta=%d,%d -> %d,%d", ex, ey, m.getCurrentYawAngle(),
                              m.getCurrentPitchAngle(), (int)out.yawDelta, (int)out.pitchDelta, yaw, pitch);
                 m.moveWithSpeed(yaw, pitch, kSpeed);
             }

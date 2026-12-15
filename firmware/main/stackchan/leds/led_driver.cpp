@@ -54,6 +54,12 @@ void setAlarm(bool on)
     g_alarm = on;
 }
 
+static bool g_sleeping = false;
+void setSleeping(bool on)
+{
+    g_sleeping = on;
+}
+
 void setSearching(bool on)
 {
     g_searching = on;
@@ -81,7 +87,7 @@ void tick()
     } else if (const uint32_t cu = g_cue_at.load();
                cu != 0 && now - (cu - 1) < cueDurationMs(static_cast<Cue>(g_cue.load()))) {
         f = renderCue(static_cast<Cue>(g_cue.load()), now - (cu - 1));
-    } else if (g_searching.load()) {
+    } else if (g_searching.load() && s.phase == Phase::Idle) {
         f = renderSearch(now);
     } else if (s.phase == Phase::Idle) {
         // Idle: show the battery cue (charging glow, low-battery pulse). Poll slowly.
@@ -96,9 +102,10 @@ void tick()
         f = renderBattery(bat, now - changed_at, now);
         bool dark = true;
         for (auto& c : f.led) dark = dark && !c.r && !c.g && !c.b;
-        if (dark) f = renderStandby(now);
+        if (g_sleeping) f = Frame{};
+        else if (dark) f = renderStandby(now);
     } else {
-        f = render(s, now);
+        f = renderInteract(now);  // interaction on: blue pulse
     }
     if (prev_valid && std::memcmp(&f, &prev, sizeof(Frame)) == 0) return;
     prev       = f;

@@ -9,6 +9,9 @@ namespace stackchan::tracking {
 constexpr float kMinScore   = 0.6f;   // final-stage score
 constexpr float kMinSize    = 0.08f;  // box width / frame width
 constexpr float kNearDist   = 0.35f;  // offsets closer than this are the same face
+// A locked face moves in the image when the head turns toward it (a 12 deg step shifts it
+// ~0.4), so the lock follows hits within this wider radius.
+constexpr float kLockDist   = 0.8f;
 constexpr float kSmoothing  = 0.6f;   // weight of the new sample when locked
 constexpr int   kMaxMisses  = 3;      // frames without a face before the lock drops
 

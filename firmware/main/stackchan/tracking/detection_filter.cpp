@@ -18,7 +18,7 @@ Filtered DetectionFilter::update(const Detection& d)
     _cx = d.x;
     _cy = d.y;
 
-    if (_locked && dist(_sx, _sy, d.x, d.y) < kNearDist) {
+    if (_locked && dist(_sx, _sy, d.x, d.y) < kLockDist) {
         _misses = 0;
         _sx += kSmoothing * (d.x - _sx);
         _sy += kSmoothing * (d.y - _sy);
