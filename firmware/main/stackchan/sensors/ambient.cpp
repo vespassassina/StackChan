@@ -25,7 +25,7 @@ float luxFromAls(uint16_t ch0, uint16_t ch1, int gain)
 
 float brightnessFactor(float lux)
 {
-    constexpr float kFloor = 0.25f;
+    constexpr float kFloor = 0.6f; 
     constexpr float kFull  = 300.0f;  // a lit room
     if (lux <= 1.0f) return kFloor;
     if (lux >= kFull) return 1.0f;

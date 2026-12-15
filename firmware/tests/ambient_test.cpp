@@ -17,12 +17,12 @@ int main()
     assert(luxFromAls(100, 10, 0) == 0.0f);  // bad gain, no divide by zero
 
     // Brightness factor: bounded, monotonic.
-    assert(std::fabs(brightnessFactor(0) - 0.25f) < 0.001f);
+    assert(std::fabs(brightnessFactor(0) - 0.6f) < 0.001f);
     assert(std::fabs(brightnessFactor(100000) - 1.0f) < 0.001f);
     float prev = 0;
     for (float l = 0; l < 2000; l += 5) {
         float f = brightnessFactor(l);
-        assert(f >= 0.25f && f <= 1.0f);
+        assert(f >= 0.6f && f <= 1.0f);
         assert(f >= prev);
         prev = f;
     }
