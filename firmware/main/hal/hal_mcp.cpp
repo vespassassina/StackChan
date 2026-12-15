@@ -9,6 +9,7 @@
 #include <stackchan/modifiers/idle_params.h>
 #include <stackchan/sensors/light_state.h>
 #include <cmath>
+#include "local_api/local_api.h"
 #include <assets/assets.h>
 #include "hal.h"
 #include "board/hal_bridge.h"
@@ -31,6 +32,8 @@ void Hal::xiaozhi_mcp_init()
     // System Prompt：
     // You can control the robot's head. Use get_yaw and get_pitch to sense current position. Use set_yaw for horizontal
     // movement and set_pitch for vertical movement. All angles are in degrees.
+
+    local_api::startIfEnabled();
 
     mclog::tagInfo(_tag, "add robot.get_head_angles tool");
     mcp_server.AddTool("self.robot.get_head_angles",
