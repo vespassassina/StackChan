@@ -221,6 +221,15 @@ void finishWifiProvisioning()
 {
     std::lock_guard<std::mutex> lock(WifiStartupMutex);
     WifiProvisioningActive = false;
+    // prepareWifiProvisioning stopped the station. Bring it back (new or old
+    // saved network) so the robot reconnects without a reboot.
+    auto& wifi = WifiManager::GetInstance();
+    if (SsidManager::GetInstance().GetSsidList().empty() || wifi.IsConnected()) return;
+    WifiManagerConfig config;
+    config.ssid_prefix = "Xiaozhi";
+    config.language    = Lang::CODE;
+    if (!wifi.IsInitialized() && !wifi.Initialize(config)) return;
+    wifi.StartStation();
 }
 
 Snapshot NetworkDiagnostics::snapshot() const
