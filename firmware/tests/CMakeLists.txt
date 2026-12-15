@@ -104,3 +104,8 @@ add_executable(alarm_test alarm_test.cpp)
 target_include_directories(alarm_test PRIVATE ../main)
 target_compile_features(alarm_test PRIVATE cxx_std_17)
 add_test(NAME alarm_test COMMAND $<TARGET_FILE:alarm_test>)
+
+add_executable(idle_params_test idle_params_test.cpp)
+target_include_directories(idle_params_test PRIVATE ../main)
+target_compile_features(idle_params_test PRIVATE cxx_std_17)
+add_test(NAME idle_params_test COMMAND $<TARGET_FILE:idle_params_test>)

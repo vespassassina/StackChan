@@ -70,6 +70,8 @@ void app_play_sound(const std::string_view& sound);
 // The wake-word "wowoop" (interaction starts) and its downward twin (interaction ends).
 /** True while speech audio is really playing: mouth sync. */
 bool audio_output_active();
+/** Mic level 0..1 of full scale (rms, peak, smoothed ~1 s) and ms since the mic last delivered samples. */
+void audio_level(float& rms, float& peak, uint32_t& age_ms);
 void app_wake();  // start an interaction (popup + listening), as the wake word does
 void app_play_popup();
 void app_play_popdown();

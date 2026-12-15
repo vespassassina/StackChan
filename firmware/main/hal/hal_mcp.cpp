@@ -6,6 +6,10 @@
 #include <stackchan/events/wake.h>
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/modifiers/idle_params.h>
+#include <stackchan/sensors/light_state.h>
+#include <cmath>
+#include <assets/assets.h>
 #include "hal.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
@@ -110,6 +114,170 @@ void Hal::xiaozhi_mcp_init()
                        [](const PropertyList& properties) -> ReturnValue {
                            hal_bridge::set_subtitles(properties["on"].value<bool>());
                            return true;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.set_standby_behavior tool");
+    mcp_server.AddTool(
+        "self.robot.set_standby_behavior",
+        "Tune how the robot 'looks alive' while idle (no conversation): small head moves, slow look-arounds, "
+        "nods, brief facial expressions. Only the arguments you pass change; returns the current settings as JSON. "
+        "enabled: false = perfectly still. pace: 1 = normal, 2 = twice as often, 0.5 = half as often (0.25..4). "
+        "Weights 0..100 set how likely each behaviour is relative to the others, 0 turns it off: look (small "
+        "glances around), drift (tiny shifts), glance (quick peek), home (return to centre), look_around (slow wide "
+        "sweep), gestures (nod/think/meh), faces (brief happy or doubtful expression). Not saved over a reboot.",
+        PropertyList({Property("enabled", kPropertyTypeBoolean, true), Property("pace", kPropertyTypeString, std::string("")),
+                      Property("look", kPropertyTypeInteger, -1, -1, 100),
+                      Property("drift", kPropertyTypeInteger, -1, -1, 100),
+                      Property("glance", kPropertyTypeInteger, -1, -1, 100),
+                      Property("home", kPropertyTypeInteger, -1, -1, 100),
+                      Property("look_around", kPropertyTypeInteger, -1, -1, 100),
+                      Property("gestures", kPropertyTypeInteger, -1, -1, 100),
+                      Property("faces", kPropertyTypeInteger, -1, -1, 100)}),
+        [](const PropertyList& pr) -> ReturnValue {
+            auto p = idleParams();
+            auto has = [&](const char* k) { return pr[k].value<int>() >= 0; };
+            p.enabled = pr["enabled"].value<bool>();
+            auto pace = pr["pace"].value<std::string>();
+            if (!pace.empty()) p.pace = clampPace(static_cast<float>(atof(pace.c_str())));
+            if (has("look")) p.look = clampWeight(pr["look"].value<int>());
+            if (has("drift")) p.drift = clampWeight(pr["drift"].value<int>());
+            if (has("glance")) p.glance = clampWeight(pr["glance"].value<int>());
+            if (has("home")) p.home = clampWeight(pr["home"].value<int>());
+            if (has("look_around")) p.lookAround = clampWeight(pr["look_around"].value<int>());
+            if (has("gestures")) p.gesture = clampWeight(pr["gestures"].value<int>());
+            if (has("faces")) p.face = clampWeight(pr["faces"].value<int>());
+            setIdleParams(p);
+            char b[200];
+            snprintf(b, sizeof b,
+                     "{\"enabled\":%s,\"pace\":%.2f,\"look\":%d,\"drift\":%d,\"glance\":%d,\"home\":%d,"
+                     "\"look_around\":%d,\"gestures\":%d,\"faces\":%d}",
+                     p.enabled ? "true" : "false", p.pace, p.look, p.drift, p.glance, p.home, p.lookAround, p.gesture,
+                     p.face);
+            return std::string(b);
+        });
+
+    mclog::tagInfo(_tag, "add robot.request_attention tool");
+    mcp_server.AddTool("self.robot.request_attention",
+                       "Get the user's attention without speaking: the robot chimes, flashes its lights and turns "
+                       "toward the nearest face. Use it when a notification arrives or you want to start talking. "
+                       "urgent: true also jolts the head. Rate limited to once per 4 seconds.",
+                       PropertyList({Property("urgent", kPropertyTypeBoolean, false)}),
+                       [](const PropertyList& pr) -> ReturnValue {
+                           stackchan::events::requestAttention(pr["urgent"].value<bool>());
+                           return true;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.get_sensors, listen_environment tools");
+    mcp_server.AddTool(
+        "self.robot.get_sensors",
+        "Read the robot's own sensors. Returns JSON: lux (room light, 0 = dark, ~100 dim room, 500+ bright), "
+        "dark (true at night mode or very low light), proximity (raw counts) and near (something is within a few cm "
+        "of the top sensor), battery percent, charging, tilt_deg (head-unit tilt from upright, from the IMU), "
+        "face_seen and the head angles yaw/pitch in degrees.",
+        PropertyList(), [this](const PropertyList&) -> ReturnValue {
+            using namespace stackchan::sensors;
+            const float ax = accelX.load(), ay = accelY.load(), az = accelZ.load();
+            const float mag = std::sqrt(ax * ax + ay * ay + az * az);
+            const float tilt = mag > 0.2f ? std::acos(std::fmax(-1.0f, std::fmin(1.0f, az / mag))) * 57.2958f : 0.0f;
+            auto f = stackchan::tracking::faceState();
+            auto ang = GetStackChan().motion().getCurrentAngles();
+            const float lux = roomLux.load();
+            char b[300];
+            snprintf(b, sizeof b,
+                     "{\"lux\":%.1f,\"dark\":%s,\"proximity\":%d,\"near\":%s,\"battery\":%d,\"charging\":%s,"
+                     "\"tilt_deg\":%.0f,\"face_seen\":%s,\"yaw\":%.1f,\"pitch\":%.1f}",
+                     lux, (nightActive.load() || lux < 3.0f) ? "true" : "false", proxRaw.load(),
+                     proxNear.load() ? "true" : "false", hal_bridge::board_get_battery_level(),
+                     hal_bridge::board_is_battery_charging() ? "true" : "false", tilt, f.seen ? "true" : "false",
+                     ang.x / 10.0f, ang.y / 10.0f);
+            return std::string(b);
+        });
+    mcp_server.AddTool(
+        "self.robot.listen_environment",
+        "Measure how loud the room is right now (microphone level, smoothed over about 1 second). Returns JSON: "
+        "level_db and peak_db in dBFS (-90 silent .. 0 maximum; about -60 quiet room, -40 talking, -25 loud), "
+        "label (silent, quiet, talking, loud) and mic_active (false if the microphone is idle, so the reading is "
+        "stale). Nothing is recorded.",
+        PropertyList(), [](const PropertyList&) -> ReturnValue {
+            float rms, peak;
+            uint32_t age;
+            hal_bridge::audio_level(rms, peak, age);
+            auto db = [](float v) { return v < 1e-4f ? -90.0f : 20.0f * std::log10(v); };
+            const float d = db(rms);
+            const char* label = d < -65 ? "silent" : d < -50 ? "quiet" : d < -32 ? "talking" : "loud";
+            char b[160];
+            snprintf(b, sizeof b, "{\"level_db\":%.0f,\"peak_db\":%.0f,\"label\":\"%s\",\"mic_active\":%s}", d,
+                     db(peak), label, age < 1500 ? "true" : "false");
+            return std::string(b);
+        });
+
+    mclog::tagInfo(_tag, "add robot.set_emotion, look_at, play_sound, set_auto_dim, get_status tools");
+    mcp_server.AddTool("self.robot.set_emotion",
+                       "Set the robot's facial expression. emotion: neutral, happy, angry, sad, doubt or sleepy. "
+                       "It stays until changed; set neutral to return to normal.",
+                       PropertyList({Property("emotion", kPropertyTypeString, std::string("neutral"))}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           using stackchan::avatar::Emotion;
+                           auto name = properties["emotion"].value<std::string>();
+                           Emotion e;
+                           if (name == "neutral") e = Emotion::Neutral;
+                           else if (name == "happy") e = Emotion::Happy;
+                           else if (name == "angry") e = Emotion::Angry;
+                           else if (name == "sad") e = Emotion::Sad;
+                           else if (name == "doubt") e = Emotion::Doubt;
+                           else if (name == "sleepy") e = Emotion::Sleepy;
+                           else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy\"}");
+                           LvglLockGuard lock;
+                           GetStackChan().avatar().setEmotion(e);
+                           return std::string("{\"ok\":true}");
+                       });
+    mcp_server.AddTool("self.robot.look_at",
+                       "Turn the head toward a point in the camera view. x: -100 (left) to 100 (right); "
+                       "y: -100 (down) to 100 (up). 0,0 is straight ahead. speed 50-1000 (default 400).",
+                       PropertyList({Property("x", kPropertyTypeInteger, 0, -100, 100),
+                                     Property("y", kPropertyTypeInteger, 0, -100, 100),
+                                     Property("speed", kPropertyTypeInteger, 400, 50, 1000)}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           float x = properties["x"].value<int>() / 100.0f;
+                           float y = properties["y"].value<int>() / 100.0f;
+                           int sp  = properties["speed"].value<int>();
+                           LvglLockGuard lock;
+                           GetStackChan().motion().lookAtNormalized(x, y, sp);
+                           return true;
+                       });
+    mcp_server.AddTool("self.robot.play_sound",
+                       "Play a built-in sound. name: notification, hello, camera, popdown.",
+                       PropertyList({Property("name", kPropertyTypeString, std::string("notification"))}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           auto name = properties["name"].value<std::string>();
+                           if (name == "notification") hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+                           else if (name == "hello") hal_bridge::app_play_sound(OGG_HI);
+                           else if (name == "camera") hal_bridge::app_play_sound(OGG_CAMERA_SHUTTER);
+                           else if (name == "popdown") hal_bridge::app_play_sound(OGG_POPDOWN);
+                           else return std::string("{\"ok\":false,\"error\":\"unknown sound; use notification, hello, camera, popdown\"}");
+                           return std::string("{\"ok\":true}");
+                       });
+    mcp_server.AddTool("self.robot.set_auto_dim",
+                       "Turn the automatic screen dimming (by room light) on or off. Not persisted.",
+                       PropertyList({Property("enabled", kPropertyTypeBoolean, true)}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           stackchan::sensors::autoDimEnabled.store(properties["enabled"].value<bool>());
+                           return true;
+                       });
+    mcp_server.AddTool("self.robot.get_status",
+                       "Robot state: wifi signal level (0 none, 1 low, 2 medium, 3 high), battery, charging, "
+                       "standby behaviour on/off and pace, auto-dim on/off.",
+                       std::vector<Property>{}, [this](const PropertyList&) -> ReturnValue {
+                           auto ip = idleParams();
+                           char b[256];
+                           snprintf(b, sizeof(b),
+                                    "{\"wifi\":%d,\"battery\":%d,\"charging\":%s,\"standby\":%s,"
+                                    "\"standby_pace\":%.2f,\"auto_dim\":%s}",
+                                    (int)getWifiStatus(), hal_bridge::board_get_battery_level(),
+                                    hal_bridge::board_is_battery_charging() ? "true" : "false",
+                                    ip.enabled ? "true" : "false", (double)ip.pace,
+                                    stackchan::sensors::autoDimEnabled.load() ? "true" : "false");
+                           return std::string(b);
                        });
 
     mclog::tagInfo(_tag, "add robot.search_face, face_state tools");
