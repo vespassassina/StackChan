@@ -30,4 +30,7 @@ std::optional<stackchan::pairing::Pairing> saved();
 // Erase the saved pairing (the "Use M5 cloud" path).
 void forget();
 
+// Token of the saved pairing, or "". The OTA reply must not overwrite it.
+std::string pairedToken();
+
 }  // namespace agentchan_link

@@ -9,6 +9,7 @@
 #include <mdns.h>
 #include <nvs.h>
 #include <mutex>
+#include <settings.h>
 
 namespace sp = stackchan::pairing;
 static const char* TAG = "agentchan";
@@ -95,6 +96,19 @@ void save(const sp::Pairing& p)
     nvs_close(h);
 }
 
+// Point the xiaozhi client at the paired brain. Saves a user-set OTA address
+// first so "Use M5 cloud" can put it back. Writes nothing the M5 path needs.
+void activate(const sp::Pairing& p)
+{
+    Settings wifi("wifi", true);
+    std::string cur = wifi.GetString("ota_url");
+    Settings mine(NS, true);
+    if (!cur.empty() && !sp::isPairedOtaUrl(cur, p)) mine.SetString("prev_ota", cur);
+    wifi.SetString("ota_url", sp::otaUrl(p));
+    Settings ws("websocket", true);
+    ws.SetString("token", p.token);
+}
+
 void task(void* arg)
 {
     std::string host(static_cast<char*>(arg));
@@ -136,7 +150,11 @@ void task(void* arg)
         switch (m.phase()) {
             case sp::Phase::Waiting: s.step = Step::Waiting; s.code = m.code(); break;
             case sp::Phase::Paired:
-                save({host, port, m.device(), m.token()});
+                {
+                    sp::Pairing np{host, port, m.device(), m.token()};
+                    save(np);
+                    activate(np);
+                }
                 s.step = Step::Paired; s.device = m.device();
                 break;
             case sp::Phase::Failed:
@@ -206,11 +224,22 @@ std::optional<sp::Pairing> saved()
 
 void forget()
 {
-    nvs_handle_t h;
-    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_erase_key(h, "p");
-    nvs_commit(h);
-    nvs_close(h);
+    // Back to the M5 cloud: restore the previous OTA address (or the build
+    // default), drop the token. The next OTA check re-fills websocket url/token.
+    Settings mine(NS, true);
+    std::string prev = mine.GetString("prev_ota");
+    Settings wifi("wifi", true);
+    if (prev.empty()) wifi.EraseKey("ota_url"); else wifi.SetString("ota_url", prev);
+    Settings ws("websocket", true);
+    ws.EraseKey("token");
+    mine.EraseKey("prev_ota");
+    mine.EraseKey("p");
+}
+
+std::string pairedToken()
+{
+    auto p = saved();
+    return p ? p->token : std::string();
 }
 
 }  // namespace agentchan_link

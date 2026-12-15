@@ -72,4 +72,9 @@ inline std::string brainBase(const Pairing& p)
     return "http://" + p.host + ":" + std::to_string(p.port);
 }
 
+
+// True when `url` is the OTA address this pairing would write. Used so a
+// re-pair never saves our own address as the "previous" one to restore.
+inline bool isPairedOtaUrl(const std::string& url, const Pairing& p) { return url == otaUrl(p); }
+
 }  // namespace stackchan::pairing

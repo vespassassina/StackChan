@@ -20,6 +20,9 @@ int main()
     expect(otaUrl(p) == "http://192.168.1.20:8003/xiaozhi/ota/", "ota url");
     expect(brainBase(Pairing{"h", 8080, "l", "t"}) == "http://h:8080", "brain base");
 
+    expect(isPairedOtaUrl("http://192.168.1.20:8003/xiaozhi/ota/", p), "own ota url recognised");
+    expect(!isPairedOtaUrl("http://other/ota/", p), "foreign ota url not ours");
+
     // json helpers
     expect(jsonString("{\"a\":\"x\",\"b\":\"y z\"}", "b") == "y z", "json string");
     expect(jsonString("{\"a\":\"x\"}", "b").empty(), "missing key");
