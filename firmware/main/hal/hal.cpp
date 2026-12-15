@@ -3,6 +3,8 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/events/alarm.h>
+#include <stackchan/events/wake.h>
 #include "hal.h"
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/leds/led_driver.h>
@@ -184,6 +186,60 @@ static void _update_night_mode()
     }
 }
 
+namespace stackchan::events {
+
+static Alarm g_alarm;
+static Cooldown g_greet(60000);
+
+void startAlarm()
+{
+    g_alarm.start(GetHAL().millis());
+    stackchan::leds::setAlarm(true);
+}
+
+void stopAlarm()
+{
+    g_alarm.stop();
+    stackchan::leds::setAlarm(false);
+}
+
+static void greet()
+{
+    if (!hal_bridge::is_xiaozhi_idle()) return;
+    if (!g_greet.allow(GetHAL().millis())) return;
+    stackchan::leds::playRainbow();
+    hal_bridge::app_play_sound(OGG_HI);
+}
+
+void onTouch()
+{
+    if (g_alarm.ringing(GetHAL().millis())) {
+        stopAlarm();
+        return;
+    }
+    stackchan::leds::playCue(stackchan::leds::Cue::Touch);
+    greet();
+}
+
+void onHandNear()
+{
+    if (g_alarm.ringing(GetHAL().millis())) {
+        stopAlarm();
+        return;
+    }
+    greet();
+}
+
+// Called from the update loop: repeat the sound, clear the LEDs at timeout.
+static void alarmTick()
+{
+    const uint32_t now = GetHAL().millis();
+    if (g_alarm.chime(now)) hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+    if (!g_alarm.ringing(now)) stackchan::leds::setAlarm(false);
+}
+
+}  // namespace stackchan::events
+
 static void _stackchan_update_task(void* param)
 {
     bool is_setup_done = false;
@@ -201,6 +257,7 @@ static void _stackchan_update_task(void* param)
 
         GetStackChan().update();
         stackchan::leds::tick();
+        stackchan::events::alarmTick();
         stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {
@@ -244,7 +301,7 @@ void Hal::startXiaozhi()
             auto& avatar = GetStackChan().avatar();
             avatar.addDecorator(std::make_unique<view::ReminderView>(lv_screen_active(), msg));
         }
-        hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+        stackchan::events::startAlarm();
     });
 
     // IMU reactions: pick-up, tilt and shake (see stackchan/motion/imu_pose.h)
@@ -260,6 +317,7 @@ void Hal::startXiaozhi()
         if (reaction.cancelReminders) {
             for (auto& r : tools::get_active_reminders()) {
                 mclog::tagInfo(_tag, "shake cancels reminder {}", r.id);
+                stackchan::events::stopAlarm();
                 tools::stop_reminder(r.id);
             }
         }

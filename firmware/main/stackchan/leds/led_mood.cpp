@@ -106,11 +106,9 @@ Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms)
         return f;
     }
     if (b.level <= kLowPct) {
-        uint32_t p = t_ms % 6000;
-        if (p < 700) {
-            float w = std::sin(kPi * p / 700.0f);
-            fill(uint8_t(8 + 47 * w), 0, 0);
-        }
+        // Quick orange triple blink every 20 s.
+        const uint32_t p = t_ms % 20000;
+        if (p < cueDurationMs(Cue::LowBattery)) return renderCue(Cue::LowBattery, p);
     }
     return f;
 }
@@ -141,6 +139,72 @@ Frame renderRainbow(uint32_t t_ms)
         f.led[i] = {(uint8_t)(r * k), (uint8_t)(g * k), (uint8_t)(b * k)};
     }
     return f;
+}
+
+static Frame fillFrame(uint8_t r, uint8_t g, uint8_t b)
+{
+    Frame f;
+    for (auto& c : f.led) c = Rgb{r, g, b};
+    return f;
+}
+
+static Frame tinted(float w, float r, float g, float b)
+{
+    if (w < 0) w = 0;
+    if (w > 1) w = 1;
+    return fillFrame(uint8_t(kMaxLevel * w * r), uint8_t(kMaxLevel * w * g), uint8_t(kMaxLevel * w * b));
+}
+
+static Frame yellow(float w) { return tinted(w, 1.0f, 0.7f, 0.0f); }
+
+// n bursts of burst_ms with equal gaps; a soft sine inside each burst.
+static float bursts(uint32_t t, uint32_t burst_ms, int n)
+{
+    if (t >= 2 * burst_ms * n) return 0;
+    const uint32_t p = t % (2 * burst_ms);
+    if (p >= burst_ms) return 0;
+    return std::sin(kPi * p / (float)burst_ms);
+}
+
+uint32_t cueDurationMs(Cue c)
+{
+    switch (c) {
+        case Cue::Found:      return 750;
+        case Cue::Error:      return 750;
+        case Cue::LowBattery: return 720;
+        case Cue::Touch:      return 200;
+    }
+    return 0;
+}
+
+Frame renderCue(Cue c, uint32_t t)
+{
+    switch (c) {
+        case Cue::Found:      return tinted(bursts(t, 250, 2), 1.0f, 0.7f, 0.0f);
+        case Cue::Error:      return tinted(bursts(t, 250, 2), 1.0f, 0.0f, 0.0f);
+        case Cue::LowBattery: return tinted(bursts(t, 120, 3), 1.0f, 0.4f, 0.0f);
+        case Cue::Touch:      return tinted(0.6f * bursts(t, 200, 1), 1.0f, 1.0f, 1.0f);
+    }
+    return Frame{};
+}
+
+Frame renderFlash(uint32_t t_ms) { return renderCue(Cue::Found, t_ms); }
+
+Frame renderAlarm(uint32_t t_ms)
+{
+    return tinted(bursts(t_ms % kAlarmPeriodMs, 200, 2), 1.0f, 1.0f, 1.0f);
+}
+
+Frame renderSearch(uint32_t t_ms)
+{
+    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 1400) / 1400.0f);
+    return yellow(0.05f + 0.75f * w);
+}
+
+Frame renderStandby(uint32_t t_ms)
+{
+    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % kStandbyPeriodMs) / (float)kStandbyPeriodMs);
+    return fillFrame(0, 0, uint8_t(2 + 28 * w));
 }
 
 }  // namespace stackchan::leds

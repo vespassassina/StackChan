@@ -43,7 +43,7 @@ private:
 
 enum class ProxEvent : uint8_t { None, Near, Far };
 
-// Proximity with an adaptive baseline, hysteresis and a 2-sample debounce.
+// Proximity with an adaptive baseline, hysteresis; one sample is enough (measured: a hand waved 2-3 cm away reads ~100 for one 200 ms sample, idle noise is 5..12).
 class ProxDetector {
 public:
     ProxEvent update(uint16_t raw);

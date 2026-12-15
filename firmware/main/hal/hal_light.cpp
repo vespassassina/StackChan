@@ -3,6 +3,7 @@
  * Light: smoothed lux scales the screen (see sensors/ambient.h). Proximity:
  * a hand or face coming close makes the robot look for it.
  */
+#include <stackchan/events/wake.h>
 #include "hal.h"
 #include "board/hal_bridge.h"
 #include <stackchan/sensors/ambient.h>
@@ -12,6 +13,7 @@
 #include <driver/i2c_master.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <cstdlib>
 
 namespace stackchan::sensors {
 std::atomic<bool> nightActive{false};
@@ -74,18 +76,24 @@ void lightTask(void*)
             ProxEvent ev = prox.update(raw);
             if (ev == ProxEvent::Near) {
                 mclog::tagInfo(_tag, "near (ps {})", raw);
+                stackchan::events::onHandNear();
                 stackchan::tracking::requestFaceSearch();
             } else if (ev == ProxEvent::Far) {
                 mclog::tagInfo(_tag, "far (ps {})", raw);
             }
 
             uint32_t now = GetHAL().millis();
+            static int last_ps = 0;
+            if (std::abs((int)raw - last_ps) >= 6) {  // calibration aid: log every real change
+                last_ps = raw;
+                mclog::tagInfo(_tag, "ps {}", raw);
+            }
             if (now - last_log > 10000) {
                 last_log = now;
                 mclog::tagInfo(_tag, "lux {:.1f} (ch0 {} ch1 {}) ps {}", lux, ch0, ch1, raw);
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(200));
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 }  // namespace

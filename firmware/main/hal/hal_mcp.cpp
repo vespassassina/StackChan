@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/events/wake.h>
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
 #include "hal.h"
@@ -178,6 +179,13 @@ void Hal::xiaozhi_mcp_init()
                            int id = tools::create_reminder(duration_seconds * 1000, message, repeat);
 
                            return id;
+                       });
+
+    mcp_server.AddTool("self.robot.stop_alarm",
+                       "Silence the timer or reminder alarm that is ringing now (sound and white blinking).",
+                       PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           stackchan::events::stopAlarm();
+                           return true;
                        });
 
     mclog::tagInfo(_tag, "add robot.pomodoro tool");

@@ -6,6 +6,7 @@
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/touch/gesture_recognizer.h>
 #include "hal.h"
+#include <stackchan/events/wake.h>
 #include "drivers/Si12T/Si12T.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
@@ -53,7 +54,10 @@ static void _head_touch_update_task(void* param)
             using G = stackchan::touch::Gesture;
             HeadPetGesture gesture = _to_hal(events[i]);
             if (gesture == HeadPetGesture::None) continue;
-            if (events[i] == G::Press) stackchan::tracking::requestFaceSearch();
+            if (events[i] == G::Press) {
+                stackchan::events::onTouch();
+                stackchan::tracking::requestFaceSearch();
+            }
             // Two quick taps on the head: talk without the wake word.
             if (events[i] == G::DoubleTap) hal_bridge::toggle_xiaozhi_chat_state();
             GetHAL().onHeadPetGesture.emit(gesture);

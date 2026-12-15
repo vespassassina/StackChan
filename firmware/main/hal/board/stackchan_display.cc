@@ -542,6 +542,10 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     bool is_idle      = false;
     bool is_listening = false;
 
+    if (strcmp(status, Lang::Strings::ERROR) == 0) {
+        stackchan::leds::playCue(stackchan::leds::Cue::Error);
+    }
+
     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
         if (speaking_modifier_id_ >= 0) {
             // Start speaking
@@ -551,6 +555,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         }
 
         stackchan::leds::setPhase(stackchan::leds::Phase::Listening);
+        avatar.setSpeech("");  // drop the stale "Connecting..." text
 
     } else if (strcmp(status, Lang::Strings::STANDBY) == 0) {
         _is_xiaozhi_ready = true;
@@ -572,6 +577,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         }
 
         stackchan::leds::setPhase(stackchan::leds::Phase::Speaking);
+        avatar.setSpeech("");
     } else {
         if (strcmp(status, Lang::Strings::CONNECTING) == 0) {
             stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);

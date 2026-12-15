@@ -41,4 +41,19 @@ Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms);
 constexpr uint32_t kRainbowMs = 1800;
 Frame renderRainbow(uint32_t t_ms);
 
+// One-shot cues. Found: yellow x2. Error: red x2. LowBattery: quick orange x3. Touch: one white blink.
+enum class Cue : uint8_t { Found, Error, LowBattery, Touch };
+uint32_t cueDurationMs(Cue c);
+Frame renderCue(Cue c, uint32_t t_ms);
+constexpr uint32_t kFlashMs = 750;  // Found
+Frame renderFlash(uint32_t t_ms);
+// Timer / reminder alarm: white double blink, repeats until stopped.
+constexpr uint32_t kAlarmPeriodMs = 1200;
+Frame renderAlarm(uint32_t t_ms);
+// Search: yellow breathing while the robot looks for a face.
+Frame renderSearch(uint32_t t_ms);
+// Standby: a very slow, soft blue pulse when nothing else is going on.
+constexpr uint32_t kStandbyPeriodMs = 8000;
+Frame renderStandby(uint32_t t_ms);
+
 }  // namespace stackchan::leds

@@ -60,9 +60,9 @@ int AutoDim::update(float lux, int current, bool night)
 
 ProxEvent ProxDetector::update(uint16_t raw)
 {
-    constexpr float kNearMargin = 150.0f;
-    constexpr float kFarMargin  = 60.0f;
-    constexpr int kDebounce     = 2;
+    constexpr float kNearMargin = 45.0f;
+    constexpr float kFarMargin  = 20.0f;
+    constexpr int kDebounce     = 1;
 
     if (_base < 0) _base = raw;
     float v = float(raw);

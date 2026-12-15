@@ -99,3 +99,8 @@ add_executable(detection_filter_test detection_filter_test.cpp ../main/stackchan
 target_include_directories(detection_filter_test PRIVATE ../main)
 target_compile_features(detection_filter_test PRIVATE cxx_std_17)
 add_test(NAME detection_filter_test COMMAND $<TARGET_FILE:detection_filter_test>)
+
+add_executable(alarm_test alarm_test.cpp)
+target_include_directories(alarm_test PRIVATE ../main)
+target_compile_features(alarm_test PRIVATE cxx_std_17)
+add_test(NAME alarm_test COMMAND $<TARGET_FILE:alarm_test>)

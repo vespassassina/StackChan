@@ -6,6 +6,7 @@
 #include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
+#include <stackchan/leds/led_driver.h>
 #include <human_face_detect.hpp>
 #include <driver/i2c_master.h>
 #include <esp_heap_caps.h>
@@ -83,6 +84,9 @@ static void task(void*)
         int64_t searchStart = last;  // boot: look around for a face first
         bool searching      = true;
         bool wasListening   = false;
+        bool wasSeen        = false;
+        int64_t lastSeenAt  = 0, lastFlashAt = -10000000;
+        bool modifyLocked   = false;
 
         while (g_run) {
             vTaskDelay(pdMS_TO_TICKS(kPeriodMs));
@@ -161,7 +165,26 @@ static void task(void*)
             }
             g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
             wasListening = listening;
+            if (seen) lastSeenAt = now;
+            if (seen && !wasSeen && now - lastFlashAt > 4000000) {  // no flash spam on flicker
+                lastFlashAt = now;
+                stackchan::leds::flashFound();
+                ESP_LOGI(TAG, "face found");
+            }
+            wasSeen = seen;
             if (seen) searching = false;
+            stackchan::leds::setSearching(searching && !seen);
+            // Idle motion would pull the head away from the face or the scan.
+            const bool engaged = seen || searching;
+            if (engaged != modifyLocked) {
+                if (engaged && !GetStackChan().motion().isModifyLocked()) {
+                    GetStackChan().motion().setModifyLock(true);
+                    modifyLocked = true;
+                } else if (!engaged) {
+                    GetStackChan().motion().setModifyLock(false);
+                    modifyLocked = false;
+                }
+            }
             if (!seen && searching) {
                 ScanPose p;
                 if (scanPoseAt((int)((now - searchStart) / 1000), p))
@@ -173,6 +196,9 @@ static void task(void*)
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
+                if (n % 5 == 0)
+                    ESP_LOGI(TAG, "track cur=%d,%d delta=%d,%d -> %d,%d", m.getCurrentYawAngle(),
+                             m.getCurrentPitchAngle(), (int)out.yawDelta, (int)out.pitchDelta, yaw, pitch);
                 m.moveWithSpeed(yaw, pitch, kSpeed);
             }
         }

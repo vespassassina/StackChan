@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cassert>
+#include <cstdlib>
 #include <cstdio>
 #include <stackchan/leds/led_mood.h>
 
@@ -136,6 +138,76 @@ int main()
         }
         Frame e = renderRainbow(kRainbowMs + 10);
         for (auto& x : e.led) assert(x.r == 0 && x.g == 0 && x.b == 0);
+    }
+
+    // Face cues: yellow double flash, yellow search pulse, slow blue standby pulse.
+    {
+        auto lit = [](const Frame& f) { int m = 0; for (auto& x : f.led) m = std::max<int>(m, std::max({x.r, x.g, x.b})); return m; };
+        // Flash: two bursts with a dark gap, then dark; yellow (r~g, no blue); capped.
+        assert(lit(renderFlash(100)) > 20);
+        assert(lit(renderFlash(kFlashMs / 2)) == 0);
+        assert(lit(renderFlash(kFlashMs - 100)) > 20);
+        assert(lit(renderFlash(kFlashMs + 10)) == 0);
+        for (uint32_t t = 0; t < kFlashMs; t += 13) {
+            Frame f = renderFlash(t);
+            for (auto& x : f.led) assert(x.r <= kMaxLevel && x.g <= kMaxLevel && x.b == 0 && x.g * 10 >= x.r * 6);
+        }
+        // Search pulse: breathes (varies over its period), yellow, never fully dark at the peak.
+        int lo = 255, hi = 0;
+        for (uint32_t t = 0; t < 1600; t += 20) {
+            Frame f = renderSearch(t);
+            int v = lit(f);
+            lo = std::min(lo, v); hi = std::max(hi, v);
+            assert(f.led[0].b == 0 && f.led[0].r <= kMaxLevel);
+        }
+        assert(hi > 40 && lo < hi / 3);
+        // Standby: blue only, very slow (frame at t and t+100ms nearly equal), soft.
+        lo = 255; hi = 0;
+        for (uint32_t t = 0; t < kStandbyPeriodMs; t += 50) {
+            Frame f = renderStandby(t);
+            assert(f.led[0].r == 0 && f.led[0].g == 0);
+            int v = f.led[0].b;
+            lo = std::min(lo, v); hi = std::max(hi, v);
+            assert(v <= 40);
+        }
+        assert(hi >= 20 && lo <= 4);
+        assert(std::abs(renderStandby(1000).led[0].b - renderStandby(1100).led[0].b) <= 2);
+    }
+
+    // One-shot cues: error red x2, low-battery orange x3 quick, touch white blink; alarm white repeats.
+    {
+        auto peak = [](const Frame& f) { Rgb best{}; int m = -1; for (auto& x : f.led) { int v = x.r + x.g + x.b; if (v > m) { m = v; best = x; } } return best; };
+        auto bright = [&](Cue c, uint32_t t) { Rgb x = peak(renderCue(c, t)); return x.r + x.g + x.b; };
+        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch}) {
+            assert(cueDurationMs(c) > 0);
+            assert(bright(c, cueDurationMs(c) + 5) == 0);          // ends dark
+            bool any = false;
+            for (uint32_t t = 0; t < cueDurationMs(c); t += 7) {
+                Frame f = renderCue(c, t);
+                for (auto& x : f.led) assert(x.r <= kMaxLevel && x.g <= kMaxLevel && x.b <= kMaxLevel);
+                any = any || bright(c, t) > 20;
+            }
+            assert(any);
+        }
+        Rgb e = peak(renderCue(Cue::Error, 100));
+        assert(e.r > 20 && e.g == 0 && e.b == 0);
+        Rgb o = peak(renderCue(Cue::LowBattery, 50));
+        assert(o.r > 20 && o.g > 0 && o.g < o.r && o.b == 0);
+        Rgb w = peak(renderCue(Cue::Touch, 75));
+        assert(w.r > 20 && w.r == w.g && w.g == w.b);
+        // Low battery cue is quick: three blinks inside the first second.
+        int blinks = 0; bool was = false;
+        for (uint32_t t = 0; t < cueDurationMs(Cue::LowBattery); t += 10) { bool on = bright(Cue::LowBattery, t) > 20; if (on && !was) blinks++; was = on; }
+        assert(blinks == 3 && cueDurationMs(Cue::LowBattery) <= 1000);
+        // Alarm: white, repeating, goes dark between blinks, same at t and t+period.
+        bool on = false, off = false;
+        for (uint32_t t = 0; t < 2400; t += 20) {
+            Rgb x = peak(renderAlarm(t));
+            assert(x.r == x.g && x.g == x.b);
+            (x.r > 20 ? on : off) = true;
+        }
+        assert(on && off);
+        assert(peak(renderAlarm(100)).r == peak(renderAlarm(100 + kAlarmPeriodMs)).r);
     }
 
     std::puts("led_mood_test ok");

@@ -27,6 +27,32 @@ void playRainbow()
     g_rainbow_at = GetHAL().millis() + 1;
 }
 
+static std::atomic<uint32_t> g_cue_at{0};
+static std::atomic<uint8_t> g_cue{0};
+static std::atomic<bool> g_searching{false};
+static std::atomic<bool> g_alarm{false};
+
+void playCue(Cue c)
+{
+    g_cue    = static_cast<uint8_t>(c);
+    g_cue_at = GetHAL().millis() + 1;
+}
+
+void flashFound()
+{
+    playCue(Cue::Found);
+}
+
+void setAlarm(bool on)
+{
+    g_alarm = on;
+}
+
+void setSearching(bool on)
+{
+    g_searching = on;
+}
+
 void tick()
 {
     static uint32_t last = 0;
@@ -42,6 +68,13 @@ void tick()
     const uint32_t rb = g_rainbow_at.load();
     if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
         f = renderRainbow(now - (rb - 1));
+    } else if (g_alarm.load()) {
+        f = renderAlarm(now);
+    } else if (const uint32_t cu = g_cue_at.load();
+               cu != 0 && now - (cu - 1) < cueDurationMs(static_cast<Cue>(g_cue.load()))) {
+        f = renderCue(static_cast<Cue>(g_cue.load()), now - (cu - 1));
+    } else if (g_searching.load()) {
+        f = renderSearch(now);
     } else if (s.phase == Phase::Idle) {
         // Idle: show the battery cue (charging glow, low-battery pulse). Poll slowly.
         static Battery bat;
@@ -53,6 +86,9 @@ void tick()
             bat = nb;
         }
         f = renderBattery(bat, now - changed_at, now);
+        bool dark = true;
+        for (auto& c : f.led) dark = dark && !c.r && !c.g && !c.b;
+        if (dark) f = renderStandby(now);
     } else {
         f = render(s, now);
     }

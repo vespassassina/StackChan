@@ -78,23 +78,20 @@ int main()
     {
         ProxDetector p;
         for (int i = 0; i < 10; i++) assert(p.update(20) == ProxEvent::None);
-        assert(p.update(400) == ProxEvent::None);  // one sample is noise
-        assert(p.update(400) == ProxEvent::Near);
+        assert(p.update(400) == ProxEvent::Near);  // a quick wave is one sample
         assert(p.isNear());
         assert(p.update(400) == ProxEvent::None);  // no repeat
         assert(p.update(130) == ProxEvent::None);  // between thresholds: stays near
         assert(p.isNear());
-        assert(p.update(25) == ProxEvent::None);
         assert(p.update(25) == ProxEvent::Far);
         assert(!p.isNear());
     }
-    // A single spike never triggers.
+    // Measured idle noise (5..12) never triggers; a measured hand (~100) does.
     {
         ProxDetector p;
-        for (int i = 0; i < 10; i++) p.update(20);
-        assert(p.update(900) == ProxEvent::None);
-        assert(p.update(20) == ProxEvent::None);
-        assert(!p.isNear());
+        for (int i = 0; i < 20; i++) assert(p.update(i % 2 ? 12 : 5) == ProxEvent::None);
+        assert(p.update(100) == ProxEvent::Near);
+        assert(p.update(8) == ProxEvent::Far);
     }
     std::puts("ambient_test passed");
     return 0;
