@@ -5,6 +5,7 @@
  */
 #include "gesture_steps.h"
 #include <cctype>
+#include <cstring>
 #include <string>
 
 namespace stackchan::motion {
@@ -87,6 +88,38 @@ bool gestureForEmotion(std::string_view emotion, Gesture& out)
         return false;
     }
     return true;
+}
+
+bool gestureForReply(std::string_view text, Gesture& out)
+{
+    auto t = lower(text);
+    size_t i = 0;
+    while (i < t.size() && !std::isalpha(static_cast<unsigned char>(t[i])) && (unsigned char)t[i] < 0x80) i++;
+    t = t.substr(i);
+    auto starts = [&](const char* w) {
+        const size_t n = std::strlen(w);
+        if (t.compare(0, n, w) != 0) return false;
+        return t.size() == n || !std::isalpha(static_cast<unsigned char>(t[n]));
+    };
+    auto after = [&](const char* w) {  // the text following word w
+        return t.substr(std::strlen(w));
+    };
+    if (starts("no") || starts("nope")) {
+        auto rest = after(starts("nope") ? "nope" : "no");
+        for (const char* ok : {"problem", "worries", "worry", "doubt", "idea", "matter", "need"}) {
+            if (rest.find(ok) != std::string::npos && rest.find(ok) < 12) return false;
+        }
+        out = Gesture::Shake;
+        return true;
+    }
+    for (const char* w : {"yes", "yeah", "yep", "yup", "sure", "absolutely", "definitely", "correct", "certo", "esatto"}) {
+        if (starts(w)) { out = Gesture::Nod; return true; }
+    }
+    if (t.compare(0, 3, "s\xC3\xAC") == 0) { out = Gesture::Nod; return true; }
+    for (const char* w : {"maybe", "perhaps", "possibly", "forse", "kind of", "sort of", "not sure", "i'm not sure", "i am not sure"}) {
+        if (starts(w)) { out = Gesture::Meh; return true; }
+    }
+    return false;
 }
 
 }  // namespace stackchan::motion

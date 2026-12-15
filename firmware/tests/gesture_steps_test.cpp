@@ -115,6 +115,23 @@ void testEmotionMapping()
     expect(!gestureForEmotion("sleepy", g), "sleepy has no gesture");
 }
 
+void testReplyMapping()
+{
+    Gesture g;
+    expect(gestureForReply("Yes, it is.", g) && g == Gesture::Nod, "yes nods");
+    expect(gestureForReply("  \"Yeah sure", g) && g == Gesture::Nod, "yeah after quote nods");
+    expect(gestureForReply("No, it is not.", g) && g == Gesture::Shake, "no shakes");
+    expect(gestureForReply("Nope.", g) && g == Gesture::Shake, "nope shakes");
+    expect(!gestureForReply("No problem, happy to help", g), "no problem is not no");
+    expect(!gestureForReply("Nobody knows", g), "nobody is not no");
+    expect(!gestureForReply("Yesterday it rained", g), "yesterday is not yes");
+    expect(gestureForReply("Maybe tomorrow.", g) && g == Gesture::Meh, "maybe shrugs");
+    expect(gestureForReply("I'm not sure about that", g) && g == Gesture::Meh, "not sure shrugs");
+    expect(gestureForReply("S\xC3\xAC, certo", g) && g == Gesture::Nod, "si nods");
+    expect(!gestureForReply("The weather is fine", g), "plain text has no gesture");
+    expect(!gestureForReply("", g), "empty has no gesture");
+}
+
 }  // namespace
 
 int main()
@@ -127,6 +144,7 @@ int main()
     testTotalDuration();
     testParseName();
     testEmotionMapping();
+    testReplyMapping();
     std::cout << "gesture_steps_test passed\n";
     return 0;
 }

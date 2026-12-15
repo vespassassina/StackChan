@@ -14,6 +14,9 @@ namespace stackchan {
 
 class SpeakingModifier : public Modifier {
 public:
+    /** Optional: true while audio really plays. The mouth moves only then (lip sync). */
+    static inline bool (*activityProbe)() = nullptr;
+
     /**
      * @param destroyAfterMs 持续说话时间（0 为永久，直到手动移除）
      * @param mouthIntervalMs 嘴巴开合频率（默认 180ms）
@@ -59,7 +62,12 @@ public:
         // 嘴巴开合动画
         if (now >= _next_mouth_tick) {
             _next_mouth_tick = now + _mouth_interval_ms;
-            animate_mouth(stackchan.avatar());
+            if (activityProbe && !activityProbe()) {
+                stackchan.avatar().mouth().setWeight(0);  // audio not out yet (or gap): closed
+                _is_mouth_open = false;
+            } else {
+                animate_mouth(stackchan.avatar());
+            }
         }
 
         // 身体微动动作

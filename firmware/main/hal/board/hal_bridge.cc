@@ -158,6 +158,11 @@ void app_wake()
     Application::GetInstance().WakeWordInvoke("");
 }
 
+bool audio_output_active()
+{
+    return Application::GetInstance().GetAudioService().IsOutputActive();
+}
+
 void app_play_popup()
 {
     Application::GetInstance().PlaySound(Lang::Sounds::OGG_POPUP);

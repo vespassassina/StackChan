@@ -342,6 +342,8 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
         else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
         stackchan::leds::setMood(mood);
+        // "thinking" is sent once the question is heard and until the answer starts.
+        if (strcmp(emotion, "thinking") == 0) stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);
     }
 
     // Map emotion string to stackchan::Emotion
@@ -426,6 +428,19 @@ void hal_bridge::set_subtitles(bool on)
 
 void StackChanAvatarDisplay::SetChatMessage(const char* role, const char* content)
 {
+    // "Yes..." nods, "No..." shakes, "Maybe..." shrugs, even if the agent did not ask for it.
+    if (role && content && strcmp(role, "assistant") == 0 && !is_sleeping_ && GetStackChan().hasAvatar()) {
+        static uint32_t last_reply_gesture_ms = 0;
+        const uint32_t t                      = GetHAL().millis();
+        motion::Gesture g;
+        if ((last_reply_gesture_ms == 0 || t - last_reply_gesture_ms > 3000) && motion::gestureForReply(content, g) &&
+            GestureModifier::tryBegin()) {
+            last_reply_gesture_ms = t;
+            DisplayLockGuard lock(this);
+            GetStackChan().addModifier(std::make_unique<GestureModifier>(g));
+        }
+    }
+
     if (!hal_bridge::subtitles_enabled()) return;
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!", role, content);
@@ -583,6 +598,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         stackchan::leds::setPhase(stackchan::leds::Phase::Idle);
 
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
+        SpeakingModifier::activityProbe = &hal_bridge::audio_output_active;
         if (speaking_modifier_id_ < 0) {
             speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 180, false));
         }
