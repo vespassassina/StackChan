@@ -129,3 +129,18 @@ add_executable(sleep_memo_test sleep_memo_test.cpp)
 target_include_directories(sleep_memo_test PRIVATE ../main)
 target_compile_features(sleep_memo_test PRIVATE cxx_std_17)
 add_test(NAME sleep_memo_test COMMAND $<TARGET_FILE:sleep_memo_test>)
+
+add_executable(pairing_store_test pairing_store_test.cpp)
+target_include_directories(pairing_store_test PRIVATE ../main)
+target_compile_features(pairing_store_test PRIVATE cxx_std_17)
+add_test(NAME pairing_store_test COMMAND $<TARGET_FILE:pairing_store_test>)
+
+add_executable(pairing_client_test pairing_client_test.cpp)
+target_include_directories(pairing_client_test PRIVATE ../main)
+target_compile_features(pairing_client_test PRIVATE cxx_std_17)
+add_test(NAME pairing_client_test COMMAND $<TARGET_FILE:pairing_client_test>)
+
+add_executable(pairing_machine_test pairing_machine_test.cpp)
+target_include_directories(pairing_machine_test PRIVATE ../main)
+target_compile_features(pairing_machine_test PRIVATE cxx_std_17)
+add_test(NAME pairing_machine_test COMMAND $<TARGET_FILE:pairing_machine_test>)
