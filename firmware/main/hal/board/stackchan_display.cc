@@ -614,6 +614,9 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     }
 
     if (is_idle) {
+        IdleMotionModifier::gestureHook = [](motion::Gesture g) {
+            if (GestureModifier::tryBegin()) GetStackChan().addModifier(std::make_unique<GestureModifier>(g));
+        };
         // Start idle motion
         ESP_LOGW(TAG, "Start idle motion");
         if (idle_motion_modifier_id_ < 0) {

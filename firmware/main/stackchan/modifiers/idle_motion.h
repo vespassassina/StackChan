@@ -6,6 +6,7 @@
 #pragma once
 #include "../modifiable.h"
 #include "../utils/random.h"
+#include "gesture.h"
 #include <smooth_ui_toolkit.hpp>
 // #include <mooncake_log.h>
 #include <hal/hal.h>
@@ -18,6 +19,10 @@ namespace stackchan {
  *
  */
 class IdleMotionModifier : public Modifier {
+public:
+    /** Set by the display: plays a gesture (kept out of here to avoid a header cycle). */
+    static inline void (*gestureHook)(motion::Gesture) = nullptr;
+
 public:
     IdleMotionModifier(uint32_t interval_min = 12000, uint32_t interval_max = 25000)
         : _interval_min(interval_min), _interval_max(interval_max)
@@ -44,6 +49,12 @@ public:
         uint32_t now = GetHAL().millis();
 
         // 如果时间没到，直接跳过
+        // A face pulled for a moment goes back to neutral.
+        if (_revert_face_at && now >= _revert_face_at) {
+            _revert_face_at = 0;
+            stackchan.avatar().setEmotion(avatar::Emotion::Neutral);
+        }
+
         if (now < _next_tick) {
             return;
         }
@@ -73,7 +84,25 @@ private:
 
         int action = Random::getInstance().getInt(0, 100);
 
-        if (action < 50) {
+        if (action >= 66) {
+            // Little signs of life: a slow look around, a nod, a think, a face.
+            auto& r = Random::getInstance();
+            if (action < 78) {
+                int yaw = r.getInt(-450, 450);
+                motion.moveWithSpeed(yaw, r.getInt(300, 520), r.getInt(25, 40));  // slow
+            } else if (action < 90) {
+                const int k = r.getInt(0, 100);
+                const motion::Gesture g =
+                    k < 50 ? motion::Gesture::Nod : (k < 80 ? motion::Gesture::Think : motion::Gesture::Meh);
+                if (gestureHook) gestureHook(g);
+            } else {
+                stackchan.avatar().setEmotion(r.getInt(0, 100) < 60 ? avatar::Emotion::Happy : avatar::Emotion::Doubt);
+                _revert_face_at = GetHAL().millis() + r.getInt(2000, 3500);
+            }
+            return;
+        }
+
+        if (action < 34) {
             // 【动作 1：随意环视】使用归一化坐标 (-1.0 ~ 1.0)
             float target_x = Random::getInstance().getFloat(-0.2f, 0.2f);   // 左右看
             float target_y = Random::getInstance().getFloat(-0.3f, 0.1f);  // 上下看
@@ -81,7 +110,7 @@ private:
 
             // mclog::info("action 1: look at normalized ({}, {}) in speed {}", target_x, target_y, speed);
             motion.lookAtNormalized(target_x, target_y, speed);
-        } else if (action < 85) {
+        } else if (action < 52) {
             // 【动作 2：微小的观察动作】基于当前位置的小偏移
             auto current = motion.getCurrentAngles();  // Vector2i(yaw, pitch)
 
@@ -94,7 +123,7 @@ private:
 
             // mclog::info("action 2: small move to ({}, {}) in speed {}", target_yaw, target_pitch, speed);
             motion.moveWithSpeed(target_yaw, target_pitch, speed);
-        } else if (action < 93) {
+        } else if (action < 60) {
             // 【动作 3：快速撇一眼】速度快，跨度中等
             int target_yaw   = Random::getInstance().getInt(-200, 200);
             int target_pitch = Random::getInstance().getInt(150, 300);
@@ -115,6 +144,7 @@ private:
     uint32_t _interval_min;
     uint32_t _interval_max;
     uint32_t _next_tick = 0;
+    uint32_t _revert_face_at = 0;
     bool _paused        = false;
 };
 
