@@ -317,6 +317,18 @@ private:
     bool _confirmed          = false;
 };
 
+class BehaviourWorker : public WorkerBase {
+public:
+    BehaviourWorker();
+    void update() override;
+
+private:
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _title;
+    std::unique_ptr<ToggleRow> _standby, _lively, _dim, _subs;
+    std::unique_ptr<uitk::lvgl_cpp::Button> _back;
+};
+
 class LocalApiWorker : public WorkerBase {
 public:
     LocalApiWorker();

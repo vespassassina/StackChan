@@ -155,11 +155,11 @@ static void task(void*)
             const Filtered fl = filter.update(det);
             if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
             static int n = 0;
-            if (++n % 5 == 0)
+            if (++n % 30 == 0)
                 ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
                          camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
                          res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey, (int)filter.locked());
-            if (n % 5 == 0)
+            if (n % 30 == 0)
                 for (auto& r : res)
                     if (r.box.size() >= 4)
                         ESP_LOGI(TAG, "  face box=%d,%d,%d,%d score=%.2f", r.box[0], r.box[1], r.box[2], r.box[3], r.score);
@@ -211,9 +211,12 @@ static void task(void*)
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
-                if (true)
+                static int64_t lastTrackLog = 0;  // once a second: per-frame lines buried everything else
+                if (now - lastTrackLog > 1000000) {
+                    lastTrackLog = now;
                     ESP_LOGI(TAG, "track off=%.2f,%.2f cur=%d,%d delta=%d,%d -> %d,%d", ex, ey, m.getCurrentYawAngle(),
                              m.getCurrentPitchAngle(), (int)out.yawDelta, (int)out.pitchDelta, yaw, pitch);
+                }
                 m.moveWithSpeed(yaw, pitch, kSpeed);
             }
         }

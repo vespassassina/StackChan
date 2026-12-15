@@ -10,6 +10,9 @@ namespace local_api {
 bool enabled();
 std::string token();         // empty while disabled
 std::string address();       // "192.168.x.y:8080", empty without Wi-Fi
+// Seconds left of the wrong-token lockout, 0 when not locked.
+int lockedSeconds();
+
 void setEnabled(bool on);    // on: new token, saved, server started. off: server stopped.
 void startIfEnabled();       // call once at boot
 

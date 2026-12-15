@@ -57,9 +57,22 @@ public:
 
     void recordOk() { _fails = 0; }
 
+    // Milliseconds of lockout left; 0 when not locked.
+    uint32_t remainingMs(uint32_t now_ms) const { return locked(now_ms) ? kLockoutMs - (now_ms - _locked_at) : 0; }
+
 private:
     int _fails          = 0;
     uint32_t _locked_at = 0;
 };
+
+enum class ServerAction { None, Start, Stop };
+
+// One place decides what the lifecycle worker does next, so quick on/off toggles cannot cross each other.
+inline ServerAction nextAction(bool wanted, bool running, bool online)
+{
+    if (wanted && !running && online) return ServerAction::Start;
+    if (!wanted && running) return ServerAction::Stop;
+    return ServerAction::None;
+}
 
 }  // namespace local_api

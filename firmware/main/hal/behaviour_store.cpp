@@ -1,0 +1,42 @@
+#include "behaviour_store.h"
+#include <stackchan/modifiers/behaviour_codec.h>
+#include <stackchan/sensors/light_state.h>
+#include <esp_log.h>
+#include <nvs.h>
+
+static const char* TAG = "behaviour";
+static const char* NS  = "behaviour";
+
+namespace behaviour_store {
+
+void load()
+{
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;  // first boot: defaults
+    char buf[96];
+    size_t len = sizeof buf;
+    if (nvs_get_str(h, "v", buf, &len) == ESP_OK) {
+        auto b = stackchan::decodeBehaviour(buf);
+        stackchan::setIdleParams(b.idle);
+        stackchan::sensors::autoDimEnabled.store(b.autoDim);
+        ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
+    }
+    nvs_close(h);
+}
+
+void save()
+{
+    stackchan::Behaviour b;
+    b.idle    = stackchan::idleParams();
+    b.autoDim = stackchan::sensors::autoDimEnabled.load();
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "cannot open NVS; settings last until reboot");
+        return;
+    }
+    nvs_set_str(h, "v", stackchan::encodeBehaviour(b).c_str());
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+}  // namespace behaviour_store

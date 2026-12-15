@@ -55,7 +55,10 @@ void LocalApiWorker::refresh()
     bool on = local_api::enabled();
     _token->setText(on ? local_api::token().c_str() : "----");
     auto a = local_api::address();
-    _addr->setText(!on ? "Off" : a.empty() ? "Waiting for Wi-Fi" : ("POST http://" + a + "/mcp").c_str());
+    int locked = on ? local_api::lockedSeconds() : 0;
+    std::string t = !on ? "Off" : a.empty() ? "Waiting for Wi-Fi" : "POST http://" + a + "/mcp";
+    if (locked > 0) t = "Locked " + std::to_string(locked) + " s";  // too many wrong tokens
+    _addr->setText(t.c_str());
 }
 
 void LocalApiWorker::update()

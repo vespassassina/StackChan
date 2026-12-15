@@ -31,5 +31,16 @@ int main()
     th.recordOk();
     for (int i = 0; i < 4; ++i) th.recordFail(70000);
     expect(!th.locked(70000), "ok resets count");
+    // remaining lockout, for the 429 body and the Setup page
+    Throttle t2;
+    expect(t2.remainingMs(5) == 0, "no lockout, nothing remaining");
+    for (int i = 0; i < 5; ++i) t2.recordFail(1000);
+    expect(t2.remainingMs(1000) == 60000 && t2.remainingMs(31000) == 30000 && t2.remainingMs(61000) == 0, "remaining counts down");
+
+    // lifecycle decisions
+    expect(nextAction(true, false, true) == ServerAction::Start, "start when wanted and online");
+    expect(nextAction(true, false, false) == ServerAction::None, "wait for Wi-Fi");
+    expect(nextAction(false, true, true) == ServerAction::Stop && nextAction(false, true, false) == ServerAction::Stop, "stop when unwanted");
+    expect(nextAction(true, true, true) == ServerAction::None && nextAction(false, false, true) == ServerAction::None, "settled");
     std::cout << "ok\n";
 }

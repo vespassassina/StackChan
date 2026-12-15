@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <string>
 
 namespace stackchan {
 
@@ -21,6 +22,14 @@ constexpr float kPaceMin = 0.25f, kPaceMax = 4.0f;
 
 inline float clampPace(float p) { return std::clamp(p, kPaceMin, kPaceMax); }
 inline int clampWeight(int w) { return std::clamp(w, 0, 100); }
+
+// "on"/"true" enables, "off"/"false" disables, anything else (empty) leaves it. A call that only changes the
+// pace must not switch standby back on.
+inline void applyEnabledArg(IdleParams& p, const std::string& v)
+{
+    if (v == "on" || v == "true") p.enabled = true;
+    else if (v == "off" || v == "false") p.enabled = false;
+}
 
 // roll in [0, 1): picks an action by weight. All weights zero: Look (always safe).
 inline IdleAction pickIdleAction(const IdleParams& p, float roll)
