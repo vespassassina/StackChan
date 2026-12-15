@@ -87,15 +87,9 @@ int main()
         auto lit = [](const Frame& f) { int n = 0; for (auto& c : f.led) n += brightness(c) > 0; return n; };
         // Healthy and unplugged: dark.
         assert(lit(renderBattery({80, false}, 60000, 1000)) == 0);
-        // Just plugged in: green glow, symmetric, no red.
-        Frame c = renderBattery({50, true}, 1000, 700);
-        assert(lit(c) > 0);
-        for (auto& x : c.led) assert(x.g >= x.r && x.g >= x.b);
-        // Plugged in a while ago: goes dark again (no night light).
-        assert(lit(renderBattery({50, true}, 20000, 700)) == 0);
-        // Full: steady soft green for a short time, then dark.
-        assert(lit(renderBattery({100, true}, 1000, 1000)) > 0);
-        assert(lit(renderBattery({100, true}, 20000, 1000)) == 0);
+        // Charging never lights the LEDs: strictly off unless low battery or error.
+        for (uint32_t since : {0u, 1000u, 20000u})
+            for (uint8_t lv : {5, 50, 100}) assert(lit(renderBattery({lv, true}, since, 700)) == 0);
         // Low and unplugged: red pulse that comes and goes.
         bool on = false, off = false;
         for (uint32_t t = 0; t < 12000; t += 50) {
@@ -121,6 +115,12 @@ int main()
                         Frame f = renderBattery({(uint8_t)lv, (bool)ch}, since, t);
                         for (auto& x : f.led) assert(x.r <= kMaxLevel && x.g <= kMaxLevel && x.b <= kMaxLevel);
                     }
+    }
+
+    // When not interacting only low battery and error may light the LEDs.
+    {
+        assert(idleAllows(Cue::Error) && idleAllows(Cue::LowBattery));
+        for (Cue c : {Cue::Found, Cue::Touch, Cue::Cuddle, Cue::Interact, Cue::Wave}) assert(!idleAllows(c));
     }
 
     // Rainbow greeting: colours differ along the strip, move over time, stay capped, end dark.

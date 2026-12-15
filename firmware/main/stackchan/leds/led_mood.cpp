@@ -89,28 +89,23 @@ Frame render(const State& s, uint32_t t_ms)
 
 Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms)
 {
-    constexpr uint32_t kGlowMs = 8000;
     constexpr uint8_t kLowPct  = 15;
     Frame f;
     auto fill = [&](uint8_t r, uint8_t g, uint8_t bl) {
         for (auto& c : f.led) c = Rgb{r, g, bl};
     };
-    if (b.charging) {
-        if (since_change_ms >= kGlowMs) return f;
-        if (b.level >= 100) {
-            fill(0, 45, 12);
-        } else {
-            float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 2000) / 2000.0f);
-            fill(0, uint8_t(10 + 40 * w), uint8_t(3 + 10 * w));
-        }
-        return f;
-    }
+    if (b.charging) return f;  // charging is silent: LEDs are strictly off when idle
     if (b.level <= kLowPct) {
         // Quick orange triple blink every 20 s.
         const uint32_t p = t_ms % 20000;
         if (p < cueDurationMs(Cue::LowBattery)) return renderCue(Cue::LowBattery, p);
     }
     return f;
+}
+
+bool idleAllows(Cue c)
+{
+    return c == Cue::Error || c == Cue::LowBattery;
 }
 
 Frame renderRainbow(uint32_t t_ms)

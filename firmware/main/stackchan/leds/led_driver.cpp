@@ -71,32 +71,37 @@ void tick()
 
     State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
     Frame f;
-    const uint32_t rb = g_rainbow_at.load();
-    if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
-        f = renderRainbow(now - (rb - 1));
-    } else if (g_sweep.load()) {
-        f = renderSweep(now);
-    } else if (g_alarm.load()) {
-        f = renderAlarm(now);
-    } else if (const uint32_t cu = g_cue_at.load();
-               cu != 0 && now - (cu - 1) < cueDurationMs(static_cast<Cue>(g_cue.load()))) {
-        f = renderCue(static_cast<Cue>(g_cue.load()), now - (cu - 1));
-    } else if (g_searching.load() && s.phase == Phase::Idle) {
-        f = renderSearch(now);
-    } else if (s.phase == Phase::Idle) {
-        // Idle: show the battery cue (charging glow, low-battery pulse). Poll slowly.
-        static Battery bat;
-        static uint32_t last_poll = 0, changed_at = 0;
-        if (last_poll == 0 || now - last_poll >= 5000) {
-            last_poll = now;
-            Battery nb{GetHAL().getBatteryLevel(), GetHAL().isBatteryCharging()};
-            if (nb.charging != bat.charging || changed_at == 0) changed_at = now;
-            bat = nb;
+    if (s.phase == Phase::Idle) {
+        // Not interacting: strictly dark, except an error cue and the low-battery pulse.
+        const uint32_t cu = g_cue_at.load();
+        const Cue cue     = static_cast<Cue>(g_cue.load());
+        if (cu != 0 && idleAllows(cue) && now - (cu - 1) < cueDurationMs(cue)) {
+            f = renderCue(cue, now - (cu - 1));
+        } else {
+            static Battery bat;
+            static uint32_t last_poll = 0, changed_at = 0;
+            if (last_poll == 0 || now - last_poll >= 5000) {
+                last_poll = now;
+                Battery nb{GetHAL().getBatteryLevel(), GetHAL().isBatteryCharging()};
+                if (nb.charging != bat.charging || changed_at == 0) changed_at = now;
+                bat = nb;
+            }
+            f = renderBattery(bat, now - changed_at, now);
         }
-        f = renderBattery(bat, now - changed_at, now);
-        // Standby (interaction off): LEDs stay dark unless a battery cue shows.
     } else {
-        f = renderInteract(now);  // interaction on: blue pulse
+        const uint32_t rb = g_rainbow_at.load();
+        if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
+            f = renderRainbow(now - (rb - 1));
+        } else if (g_sweep.load()) {
+            f = renderSweep(now);
+        } else if (g_alarm.load()) {
+            f = renderAlarm(now);
+        } else if (const uint32_t cu = g_cue_at.load();
+                   cu != 0 && now - (cu - 1) < cueDurationMs(static_cast<Cue>(g_cue.load()))) {
+            f = renderCue(static_cast<Cue>(g_cue.load()), now - (cu - 1));
+        } else {
+            f = renderInteract(now);  // interaction on: blue pulse
+        }
     }
     if (prev_valid && std::memcmp(&f, &prev, sizeof(Frame)) == 0) return;
     prev       = f;

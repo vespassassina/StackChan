@@ -44,6 +44,8 @@ Frame renderRainbow(uint32_t t_ms);
 // One-shot cues. Found: yellow x2. Error: red x2. LowBattery: quick orange x3. Touch: one white blink.
 enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle, Interact, Wave };  // Interact: blue x2 fast. Wave: white x2 fast.
 uint32_t cueDurationMs(Cue c);
+// While not interacting (Phase::Idle) only these cues may light the LEDs.
+bool idleAllows(Cue c);
 Frame renderCue(Cue c, uint32_t t_ms);
 constexpr uint32_t kFlashMs = 750;  // Found
 Frame renderFlash(uint32_t t_ms);
