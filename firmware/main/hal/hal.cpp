@@ -12,6 +12,7 @@
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
+#include "net_config.h"
 
 static std::unique_ptr<Hal> _hal_instance;
 static const std::string_view _tag = "HAL";
@@ -37,6 +38,7 @@ void Hal::init()
     }
     ESP_ERROR_CHECK(ret);
 
+    net_config::install();  // fixed IP, if the user set one; DHCP otherwise
     xiaozhi_board_init();
     xiaozhi_mcp_init();
     head_touch_init();
@@ -177,7 +179,8 @@ static void _update_night_mode()
 
     if (night) {
         saved_level = GetHAL().getBackLightBrightness();
-        GetHAL().setBackLightBrightness(stackchan::motion::nightBrightness(saved_level), false);
+        if (stackchan::sensors::nightDimEnabled.load())
+            GetHAL().setBackLightBrightness(stackchan::motion::nightBrightness(saved_level), false);
         GetStackChan().avatar().setEmotion(stackchan::avatar::Emotion::Sleepy);
         mclog::tagInfo(_tag, "night mode on");
     } else {
@@ -312,7 +315,7 @@ static void _stackchan_update_task(void* param)
         if (!is_setup_done) {
             // Setup when xiaozhi ready
             GetHAL().startSntp();
-            view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
+            // No home indicator here: its tap rebooted into the launcher, which has no wake word (D-023).
             view::create_status_bar(0x81DBBD, 0x134233);
             is_setup_done = true;
             // Ready: rainbow and a hello.

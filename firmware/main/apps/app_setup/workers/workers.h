@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace setup_workers {
 
@@ -325,7 +326,7 @@ public:
 private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
     std::unique_ptr<uitk::lvgl_cpp::Label> _title;
-    std::unique_ptr<ToggleRow> _standby, _lively, _dim, _subs;
+    std::unique_ptr<ToggleRow> _standby, _lively, _dim, _night, _subs;
     std::unique_ptr<uitk::lvgl_cpp::Button> _back;
 };
 
@@ -336,8 +337,10 @@ public:
 
 private:
     enum class View { Home, Searching, NotFound, Entry, Waiting, Paired, Failed };
-    enum class Act { None, Find, Type, Redraw, Go, Cancel, Forget, Back };
+    enum class Act { None, Find, Type, Redraw, Go, Cancel, Forget, Back, Edit };
+    enum class Stage { Host, BrainPort, VoicePort, Path };
     void build(View v);
+    std::string& field();
     void addText(const std::string& text, const lv_font_t* font, int width);
     void addButton(const std::string& text, int w, int h, std::function<void()> onClick);
 
@@ -347,6 +350,31 @@ private:
     View _view = View::Home;
     Act _act   = Act::None;
     std::string _typed, _code, _saved_label, _fail_text;
+    std::string _bport = "8099", _vport = "8003", _path = "/xiaozhi/ota/";
+    Stage _stage = Stage::Host;
+    bool _edit   = false;  // true: change the server of an existing pairing, no new code
+};
+
+class NetworkWorker : public WorkerBase {
+public:
+    NetworkWorker();
+    void update() override;
+
+private:
+    enum class View { Home, Entry };
+    enum class Act { None, Edit, Redraw, Go, Cancel, Dhcp, Back };
+    void build(View v);
+    std::string& field();
+    void addText(const std::string& text, const lv_font_t* font, int width);
+    void addButton(const std::string& text, int w, int h, std::function<void()> onClick);
+
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Label>> _labels;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Button>> _buttons;
+    View _view = View::Home;
+    Act _act   = Act::None;
+    int _stage = 0;  // 0 IP, 1 mask, 2 gateway, 3 DNS
+    std::string _ip, _mask, _gw, _dns, _error;
 };
 
 class LocalApiWorker : public WorkerBase {

@@ -13,8 +13,9 @@ int main()
     b.idle.look    = 7;
     b.idle.face    = 0;
     b.autoDim      = false;
+    b.nightDim     = false;
     auto r = decodeBehaviour(encodeBehaviour(b));
-    expect(!r.idle.enabled && r.idle.pace == 2.5f && r.idle.look == 7 && r.idle.face == 0 && !r.autoDim, "round trip");
+    expect(!r.idle.enabled && r.idle.pace == 2.5f && r.idle.look == 7 && r.idle.face == 0 && !r.autoDim && !r.nightDim, "round trip");
     expect(r.idle.drift == b.idle.drift && r.idle.lookAround == b.idle.lookAround, "untouched weights survive");
 
     for (const char* bad : {"", "garbage", "2;1;100;1;1;1;1;1;1;1;1", "1;1;100;1;1;1", "1;1;100;1;1;1;1;1;1;1;1;extra"}) {
@@ -23,5 +24,9 @@ int main()
     }
     auto c = decodeBehaviour("1;1;99999;500;-4;1;1;1;1;1;1");
     expect(c.idle.pace == kPaceMax && c.idle.look == 100 && c.idle.drift == 0, "out-of-range values clamp");
+    // A string saved before the night option existed still loads, night dim on.
+    auto o = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;0");
+    expect(!o.autoDim && o.nightDim, "old 11-field string keeps night dim on");
+    expect(decodeBehaviour(encodeBehaviour(Behaviour{})).nightDim, "default night dim on");
     std::cout << "ok\n";
 }

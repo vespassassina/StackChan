@@ -149,3 +149,8 @@ add_executable(pairing_machine_test pairing_machine_test.cpp)
 target_include_directories(pairing_machine_test PRIVATE ../main)
 target_compile_features(pairing_machine_test PRIVATE cxx_std_17)
 add_test(NAME pairing_machine_test COMMAND $<TARGET_FILE:pairing_machine_test>)
+
+add_executable(static_ip_test static_ip_test.cpp)
+target_include_directories(static_ip_test PRIVATE ../main)
+target_compile_features(static_ip_test PRIVATE cxx_std_17)
+add_test(NAME static_ip_test COMMAND $<TARGET_FILE:static_ip_test>)

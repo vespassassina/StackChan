@@ -8,6 +8,7 @@
 #include <freertos/task.h>
 #include <mdns.h>
 #include <nvs.h>
+#include <memory>
 #include <mutex>
 #include <settings.h>
 
@@ -98,29 +99,38 @@ void save(const sp::Pairing& p)
 
 // Point the xiaozhi client at the paired brain. Saves a user-set OTA address
 // first so "Use M5 cloud" can put it back. Writes nothing the M5 path needs.
-void activate(const sp::Pairing& p)
+// `hadPairing`: an earlier pairing already owns ota_url, so it is not the M5 address to restore.
+void activate(const sp::Pairing& p, bool hadPairing)
 {
     Settings wifi("wifi", true);
     std::string cur = wifi.GetString("ota_url");
     Settings mine(NS, true);
-    if (!cur.empty() && !sp::isPairedOtaUrl(cur, p)) mine.SetString("prev_ota", cur);
+    if (!hadPairing && !cur.empty() && !sp::isPairedOtaUrl(cur, p)) mine.SetString("prev_ota", cur);
     wifi.SetString("ota_url", sp::otaUrl(p));
     Settings ws("websocket", true);
     ws.SetString("token", p.token);
 }
 
+struct Args {
+    std::string host;
+    int port, otaPort;
+    std::string otaPath;
+};
+
 void task(void* arg)
 {
-    std::string host(static_cast<char*>(arg));
-    delete[] static_cast<char*>(arg);
-    int port = sp::kDefaultBrainPort;
+    std::unique_ptr<Args> a(static_cast<Args*>(arg));
+    std::string host = a->host;
+    int port         = a->port;
+    int otaPort      = a->otaPort;
+    std::string otaPath = a->otaPath;
 
     Status s;
     s.step = Step::Searching;
     setStatus(s);
     if (host.empty()) {
         auto f = discover();
-        if (f) { host = f->first; port = f->second; }
+        if (f) { host = f->first; port = f->second; otaPort = sp::kSpeechOtaPort; otaPath = sp::kDefaultOtaPath; }
     }
     if (host.empty() || cancelled()) {
         s.step = cancelled() ? Step::Idle : Step::NotFound;
@@ -151,9 +161,10 @@ void task(void* arg)
             case sp::Phase::Waiting: s.step = Step::Waiting; s.code = m.code(); break;
             case sp::Phase::Paired:
                 {
-                    sp::Pairing np{host, port, m.device(), m.token()};
+                    sp::Pairing np{host, port, m.device(), m.token(), otaPort, otaPath};
+                    bool had = saved().has_value();
                     save(np);
-                    activate(np);
+                    activate(np, had);
                 }
                 s.step = Step::Paired; s.device = m.device();
                 break;
@@ -178,7 +189,7 @@ void task(void* arg)
 
 }  // namespace
 
-void start(const std::string& typedHost)
+void start(const std::string& typedHost, int brainPort, int otaPort, const std::string& otaPath)
 {
     {
         std::lock_guard<std::mutex> l(g_mtx);
@@ -187,15 +198,30 @@ void start(const std::string& typedHost)
         g_cancel  = false;
         g_status  = Status();
     }
-    char* arg = new char[typedHost.size() + 1];
-    memcpy(arg, typedHost.c_str(), typedHost.size() + 1);
+    auto* arg = new Args{typedHost, brainPort, otaPort, otaPath};
     if (xTaskCreate(task, "agentchan_pair", 8192, arg, 4, nullptr) != pdPASS) {
-        delete[] arg;
+        delete arg;
         std::lock_guard<std::mutex> l(g_mtx);
         g_running = false;
         g_status.step = Step::Failed;
         g_status.why  = Why::Unreachable;
     }
+}
+
+bool setServer(const std::string& host, int brainPort, int otaPort, const std::string& otaPath)
+{
+    auto cur = saved();
+    if (!cur) return false;
+    sp::Pairing np = *cur;
+    np.host        = host;
+    np.port        = brainPort;
+    np.otaPort     = otaPort;
+    np.otaPath     = sp::normalizePath(otaPath);
+    if (sp::encodePairing(np).empty()) return false;
+    save(np);
+    activate(np, true);
+    ESP_LOGI(TAG, "server edited: %s brain %d voice %d", host.c_str(), brainPort, otaPort);
+    return true;
 }
 
 void cancel()
@@ -214,7 +240,7 @@ std::optional<sp::Pairing> saved()
 {
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return std::nullopt;
-    char buf[160];
+    char buf[240];
     size_t len = sizeof buf;
     std::optional<sp::Pairing> out;
     if (nvs_get_str(h, "p", buf, &len) == ESP_OK) out = sp::decodePairing(buf);

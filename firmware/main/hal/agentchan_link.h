@@ -20,7 +20,12 @@ struct Status {
 };
 
 // Starts a pairing run in the background. Empty `typedHost`: look it up by mDNS.
-void start(const std::string& typedHost);
+// `brainPort` is the brain's HTTP port (pairing API), `otaPort` the voice server's (xiaozhi OTA).
+void start(const std::string& typedHost, int brainPort = stackchan::pairing::kDefaultBrainPort,
+           int otaPort = stackchan::pairing::kSpeechOtaPort, const std::string& otaPath = stackchan::pairing::kDefaultOtaPath);
+// Edit the server of an existing pairing without re-pairing: the token stays.
+// False when there is no pairing or a field is not storable.
+bool setServer(const std::string& host, int brainPort, int otaPort, const std::string& otaPath);
 void cancel();
 Status status();
 

@@ -28,6 +28,7 @@ int main()
     assert(!isNight(-1, 0));
     // Brightness: dim only, never brighten.
     assert(nightBrightness(80) == kNightBrightness);
+    assert(kNightBrightness == 40);
     assert(nightBrightness(5) == 5);
     // A usable clock needs a sane year (unset RTC reads 2000 or 1970).
     assert(!clockLooksSet(2000));

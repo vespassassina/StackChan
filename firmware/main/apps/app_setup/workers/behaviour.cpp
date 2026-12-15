@@ -37,6 +37,8 @@ BehaviourWorker::BehaviourWorker()
     _lively->set_state(p.pace > 1.5f);
     _dim = std::make_unique<ToggleRow>(_panel->get(), "Auto-dim");
     _dim->set_state(stackchan::sensors::autoDimEnabled.load());
+    _night = std::make_unique<ToggleRow>(_panel->get(), "Night dim");
+    _night->set_state(stackchan::sensors::nightDimEnabled.load());
     _subs = std::make_unique<ToggleRow>(_panel->get(), "Subtitles");
     _subs->set_state(hal_bridge::subtitles_enabled());
 
@@ -57,6 +59,10 @@ void BehaviourWorker::update()
     if (changed) stackchan::setIdleParams(p);
     if (_dim->get_state() != stackchan::sensors::autoDimEnabled.load()) {
         stackchan::sensors::autoDimEnabled.store(_dim->get_state());
+        changed = true;
+    }
+    if (_night->get_state() != stackchan::sensors::nightDimEnabled.load()) {
+        stackchan::sensors::nightDimEnabled.store(_night->get_state());
         changed = true;
     }
     if (changed) behaviour_store::save();

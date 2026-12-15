@@ -54,6 +54,11 @@ void AppSetup::onOpen()
                   _need_warm_reset = true;
                   _worker          = std::make_unique<WifiSetupWorker>();
               }},
+             {"Fixed IP",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<NetworkWorker>();
+              }},
              {"Testing service",
               [&]() {
                   _destroy_menu = true;

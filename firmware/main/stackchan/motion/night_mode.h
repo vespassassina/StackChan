@@ -8,7 +8,7 @@ namespace stackchan::motion {
 
 constexpr int kNightStartMinute    = 21 * 60;  // 21:00
 constexpr int kNightEndMinute      = 7 * 60;   // 07:00
-constexpr uint8_t kNightBrightness = 10;       // percent
+constexpr uint8_t kNightBrightness = 40;       // percent
 
 /// True when the local time lies in [start, end). The window may wrap midnight.
 /// Invalid clock values return false.

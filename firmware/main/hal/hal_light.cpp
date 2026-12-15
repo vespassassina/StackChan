@@ -22,6 +22,7 @@ std::atomic<int> proxRaw{0};
 std::atomic<bool> proxNear{false};
 std::atomic<float> accelX{0.0f}, accelY{0.0f}, accelZ{0.0f};
 std::atomic<bool> autoDimEnabled{true};
+std::atomic<bool> nightDimEnabled{true};
 std::atomic<bool> asleep{false};
 std::atomic<bool> inSettings{false};
 }  // namespace stackchan::sensors

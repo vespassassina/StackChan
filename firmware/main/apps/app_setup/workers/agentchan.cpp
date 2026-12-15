@@ -6,11 +6,14 @@
  */
 #include "workers.h"
 #include <hal/agentchan_link.h>
+#include <stackchan/pairing/pairing_store.h>
 #include <string>
+#include <vector>
 
 using namespace setup_workers;
 using namespace uitk::lvgl_cpp;
 namespace al = agentchan_link;
+namespace sp = stackchan::pairing;
 
 namespace {
 constexpr uint32_t kInk = 0x26206A;
@@ -39,6 +42,11 @@ AgentChanWorker::AgentChanWorker()
     } else {
         build(View::Home);
     }
+}
+
+std::string& AgentChanWorker::field()
+{
+    return _stage == Stage::Host ? _typed : _stage == Stage::BrainPort ? _bport : _stage == Stage::VoicePort ? _vport : _path;
 }
 
 void AgentChanWorker::addText(const std::string& text, const lv_font_t* font, int width)
@@ -72,7 +80,8 @@ void AgentChanWorker::build(View v)
             addText("AgentChan", &lv_font_montserrat_20, 280);
             addText("Pair with your local brain", &lv_font_montserrat_14, 280);
             addButton("Find brain", 280, 44, [this]() { _act = Act::Find; });
-            addButton("Back", 280, 44, [this]() { _act = Act::Back; });
+            addButton("Type address", 136, 44, [this]() { _edit = false; _act = Act::Type; });
+            addButton("Back", 136, 44, [this]() { _act = Act::Back; });
             break;
         case View::Searching:
             addText("Searching...", &lv_font_montserrat_20, 280);
@@ -80,22 +89,38 @@ void AgentChanWorker::build(View v)
             break;
         case View::NotFound:
             addText("No brain found", &lv_font_montserrat_20, 280);
-            addButton("Type address", 280, 44, [this]() { _act = Act::Type; });
+            addButton("Type address", 280, 44, [this]() { _edit = false; _act = Act::Type; });
             addButton("Retry", 136, 44, [this]() { _act = Act::Find; });
             addButton("Back", 136, 44, [this]() { _act = Act::Back; });
             break;
         case View::Entry: {
-            addText(_typed.empty() ? "_" : _typed, &lv_font_montserrat_24, 300);
-            const char* keys[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"};
-            for (const char* k : keys) {
-                std::string key = k;
-                addButton(key, 92, 30, [this, key]() {
-                    if (key == "<") { if (!_typed.empty()) _typed.pop_back(); }
-                    else if (_typed.size() < 15) _typed += key;
+            const char* title = _stage == Stage::Host        ? "Server IP"
+                                : _stage == Stage::BrainPort ? "Brain port"
+                                : _stage == Stage::VoicePort ? "Voice port"
+                                                             : "Voice path";
+            bool path = _stage == Stage::Path;
+            addText(title, &lv_font_montserrat_14, 300);
+            addText(field().empty() ? "_" : field(), path ? &lv_font_montserrat_14 : &lv_font_montserrat_24, 300);
+            // Digits and dot for the address and ports; letters, digits, / - _ for the path.
+            std::vector<std::string> keys;
+            if (path) {
+                for (char c = 'a'; c <= 'z'; c++) keys.push_back(std::string(1, c));
+                for (char c = '0'; c <= '9'; c++) keys.push_back(std::string(1, c));
+                for (const char* k : {"/", "-", "_", "<"}) keys.push_back(k);
+            } else {
+                for (const char* k : {"1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "<"}) keys.push_back(k);
+            }
+            for (const std::string& key : keys) {
+                addButton(key, path ? 26 : 92, path ? 24 : 28, [this, key]() {
+                    std::string& f = field();
+                    size_t cap     = _stage == Stage::Host ? 15 : _stage == Stage::Path ? 40 : 5;
+                    if (key == "<") { if (!f.empty()) f.pop_back(); }
+                    else if (key == "." && (_stage == Stage::BrainPort || _stage == Stage::VoicePort)) {}
+                    else if (f.size() < cap) f += key;
                     _act = Act::Redraw;
                 });
             }
-            addButton("Go", 142, 34, [this]() { _act = Act::Go; });
+            addButton(_stage == Stage::Path ? "Go" : "Next", 142, 34, [this]() { _act = Act::Go; });
             addButton("Cancel", 142, 34, [this]() { _act = Act::Cancel; });
             break;
         }
@@ -111,8 +136,12 @@ void AgentChanWorker::build(View v)
         case View::Paired:
             addText("Paired", &lv_font_montserrat_20, 280);
             addText(_saved_label.empty() ? "AgentChan" : _saved_label, &lv_font_montserrat_16, 280);
+            if (auto sv = al::saved()) {
+                addText(sv->host + ":" + std::to_string(sv->otaPort) + sv->otaPath, &lv_font_montserrat_14, 280);
+            }
+            addButton("Edit server", 136, 44, [this]() { _act = Act::Edit; });
+            addButton("Back", 136, 44, [this]() { _act = Act::Back; });
             addButton("Use M5 cloud", 280, 44, [this]() { _act = Act::Forget; });
-            addButton("Back", 280, 44, [this]() { _act = Act::Back; });
             break;
         case View::Failed:
             addText(_fail_text, &lv_font_montserrat_16, 280);
@@ -128,12 +157,49 @@ void AgentChanWorker::update()
     _act  = Act::None;
     switch (a) {
         case Act::Find: al::start(""); break;
-        case Act::Type: _typed = _typed.empty() ? "192.168." : _typed; build(View::Entry); break;
+        case Act::Edit:
+            if (auto sv = al::saved()) {
+                _typed = sv->host;
+                _bport = std::to_string(sv->port);
+                _vport = std::to_string(sv->otaPort);
+                _path  = sv->otaPath;
+                _edit  = true;
+                _stage = Stage::Host;
+                build(View::Entry);
+            }
+            break;
+        case Act::Type:
+            if (_typed.empty()) _typed = "192.168.";
+            _stage = Stage::Host;
+            build(View::Entry);
+            break;
         case Act::Redraw: build(View::Entry); break;
         case Act::Go:
-            if (!_typed.empty()) { al::start(_typed); build(View::Searching); }
+            if (_stage == Stage::Host) {
+                if (!_typed.empty()) { _stage = Stage::BrainPort; build(View::Entry); }
+            } else if (_stage == Stage::BrainPort) {
+                if (sp::parsePort(_bport, 8099) != 0) { _stage = Stage::VoicePort; build(View::Entry); }
+            } else if (_stage == Stage::VoicePort) {
+                if (sp::parsePort(_vport, sp::kSpeechOtaPort) != 0) { _stage = Stage::Path; build(View::Entry); }
+            } else {
+                int bp = sp::parsePort(_bport, sp::kDefaultBrainPort);
+                int vp = sp::parsePort(_vport, sp::kSpeechOtaPort);
+                std::string path = sp::normalizePath(_path);
+                if (bp == 0 || vp == 0 || !sp::pathOk(path)) break;
+                if (_edit) {
+                    al::setServer(_typed, bp, vp, path);
+                    _saved_label = al::saved() ? al::saved()->label : "";
+                    build(View::Paired);
+                } else {
+                    al::start(_typed, bp, vp, path);
+                    build(View::Searching);
+                }
+            }
             break;
-        case Act::Cancel: al::cancel(); build(View::Home); return;
+        case Act::Cancel:
+            al::cancel();
+            if (_edit && al::saved()) build(View::Paired); else build(View::Home);
+            return;
         case Act::Forget: al::forget(); build(View::Home); return;
         case Act::Back: al::cancel(); _is_done = true; return;
         case Act::None: break;
