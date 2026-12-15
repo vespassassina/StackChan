@@ -3,7 +3,7 @@
 namespace stackchan::tracking {
 
 // Turns raw per-frame detector output into a steady face. One frame is not
-// trusted: a face must show up in two agreeing frames before the head follows it.
+// trusted: a face must show up in kAcquire agreeing frames before the head follows it.
 // Once locked, a few missed frames are bridged and the offset is smoothed.
 
 constexpr float kMinScore   = 0.6f;   // final-stage score
@@ -13,6 +13,7 @@ constexpr float kNearDist   = 0.35f;  // offsets closer than this are the same f
 // ~0.4), so the lock follows hits within this wider radius.
 constexpr float kLockDist   = 0.8f;
 constexpr float kSmoothing  = 0.6f;   // weight of the new sample when locked
+constexpr int   kAcquire    = 3;      // agreeing frames before a new face locks
 constexpr int   kMaxMisses  = 3;      // frames without a face before the lock drops
 
 struct Detection {

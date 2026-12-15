@@ -24,7 +24,7 @@ Filtered DetectionFilter::update(const Detection& d)
         _sy += kSmoothing * (d.y - _sy);
         return {true, _sx, _sy};
     }
-    if (_candN >= 2) {
+    if (_candN >= kAcquire) {
         _locked = true;
         _misses = 0;
         _sx = d.x;
