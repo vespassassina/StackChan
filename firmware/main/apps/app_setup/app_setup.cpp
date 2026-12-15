@@ -11,6 +11,7 @@
 #include <assets/assets.h>
 #include <stackchan/stackchan.h>
 #include <apps/common/common.h>
+#include <stackchan/sensors/light_state.h>
 
 using namespace mooncake;
 using namespace view;
@@ -37,6 +38,7 @@ void AppSetup::onCreate()
 void AppSetup::onOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
+    stackchan::sensors::inSettings.store(true);  // the user is setting brightness; auto dim must not fight
 
     // Reset state
     _destroy_menu    = false;
@@ -201,6 +203,7 @@ void AppSetup::onRunning()
 void AppSetup::onClose()
 {
     mclog::tagInfo(getAppInfo().name, "on close");
+    stackchan::sensors::inSettings.store(false);
 
     LvglLockGuard lock;
 
