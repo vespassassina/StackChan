@@ -28,7 +28,7 @@ constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 
 void testAllGesturesStayInServoLimits()
 {
-    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise}) {
+    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Think, Gesture::Surprise, Gesture::Meh}) {
         auto steps = gestureSteps(g);
         expect(!steps.empty(), "gesture has steps");
         for (auto& s : steps) {
@@ -97,6 +97,8 @@ void testParseName()
     expect(parseGesture("nod", g) && g == Gesture::Nod, "parse nod");
     expect(parseGesture("SHAKE", g) && g == Gesture::Shake, "parse is case-insensitive");
     expect(parseGesture("thinking", g) && g == Gesture::Think, "thinking alias");
+    expect(parseGesture("Meh", g) && g == Gesture::Meh, "parse meh");
+    expect(parseGesture("shrug", g) && g == Gesture::Meh, "shrug alias");
     expect(parseGesture("surprised", g) && g == Gesture::Surprise, "surprised alias");
     expect(!parseGesture("dance", g), "unknown refused");
     expect(!parseGesture("", g), "empty refused");

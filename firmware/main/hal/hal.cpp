@@ -187,6 +187,8 @@ static void _update_night_mode()
     }
 }
 
+static uint32_t s_hello_at = 0;  // boot hello is delayed so the audio does not glitch under boot load
+
 namespace stackchan::events {
 
 static Alarm g_alarm;
@@ -209,7 +211,7 @@ static void greet()
     if (!hal_bridge::is_xiaozhi_idle()) return;
     if (!g_greet.allow(GetHAL().millis())) return;
     stackchan::leds::playRainbow();
-    hal_bridge::app_play_popup();  // same "wowoop" as the wake word
+    hal_bridge::app_wake();  // starts listening; plays the wake-word "wowoop" itself
 }
 
 void onTouch()
@@ -300,6 +302,10 @@ static void _stackchan_update_task(void* param)
             is_setup_done = true;
             // Ready: rainbow and a hello.
             stackchan::leds::playRainbow();
+            s_hello_at = GetHAL().millis() + 4000;  // let boot load settle: audio glitched under it
+        }
+        if (s_hello_at && GetHAL().millis() >= s_hello_at) {
+            s_hello_at = 0;
             hal_bridge::app_play_sound(OGG_HI);
         }
 

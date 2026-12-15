@@ -153,6 +153,11 @@ void app_play_sound(const std::string_view& sound)
     app.PlaySound(sound);
 }
 
+void app_wake()
+{
+    Application::GetInstance().WakeWordInvoke("");
+}
+
 void app_play_popup()
 {
     Application::GetInstance().PlaySound(Lang::Sounds::OGG_POPUP);

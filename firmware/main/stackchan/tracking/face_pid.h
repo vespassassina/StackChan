@@ -7,10 +7,10 @@ namespace stackchan::tracking {
 // steps in 0.1 degree units to add to the current angle. The sign convention
 // must be checked on the device; flip kYawSign / kPitchSign if the head runs away.
 
-constexpr float kYawSign       = -1.0f;
-constexpr float kPitchSign     = 1.0f;
+constexpr float kYawSign       = 1.0f;
+constexpr float kPitchSign     = -1.0f;
 constexpr float kMaxStepUnits  = 120.0f;  // per update (12 deg); the camera sees ~60 deg wide
-constexpr float kDeadZone      = 0.04f;   // ignore tiny offsets, no jitter
+constexpr float kDeadZone      = 0.12f;   // box jitter is ~0.1: inside this the head stays still
 constexpr int kLostAfterMs     = 1500;
 
 struct TrackOutput {

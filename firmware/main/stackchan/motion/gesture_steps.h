@@ -15,7 +15,7 @@ namespace stackchan::motion {
 constexpr int kRestYaw   = 0;
 constexpr int kRestPitch = 200;
 
-enum class Gesture { Nod, Shake, Think, Surprise };
+enum class Gesture { Nod, Shake, Think, Surprise, Meh };
 
 struct GestureStep {
     int yaw;

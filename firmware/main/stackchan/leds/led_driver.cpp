@@ -54,12 +54,6 @@ void setAlarm(bool on)
     g_alarm = on;
 }
 
-static bool g_sleeping = false;
-void setSleeping(bool on)
-{
-    g_sleeping = on;
-}
-
 void setSearching(bool on)
 {
     g_searching = on;
@@ -100,10 +94,7 @@ void tick()
             bat = nb;
         }
         f = renderBattery(bat, now - changed_at, now);
-        bool dark = true;
-        for (auto& c : f.led) dark = dark && !c.r && !c.g && !c.b;
-        if (g_sleeping) f = Frame{};
-        else if (dark) f = renderStandby(now);
+        // Standby (interaction off): LEDs stay dark unless a battery cue shows.
     } else {
         f = renderInteract(now);  // interaction on: blue pulse
     }

@@ -29,6 +29,12 @@ std::vector<GestureStep> gestureSteps(Gesture gesture)
         case Gesture::Surprise:
             // Quick lift, then hold wide and still.
             return {{kRestYaw, 360, 350, 1400}};
+        case Gesture::Meh:
+            // Slow half-shake with a small droop: "so-so".
+            return {
+                {-70, kRestPitch - 30, 120, 500}, {70, kRestPitch - 30, 120, 500},
+                {kRestYaw, kRestPitch, 140, 300},
+            };
     }
     return {};
 }
@@ -58,6 +64,8 @@ bool parseGesture(std::string_view name, Gesture& out)
         out = Gesture::Think;
     } else if (n == "surprise" || n == "surprised") {
         out = Gesture::Surprise;
+    } else if (n == "meh" || n == "shrug" || n == "maybe") {
+        out = Gesture::Meh;
     } else {
         return false;
     }

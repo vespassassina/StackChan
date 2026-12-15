@@ -31,7 +31,7 @@ constexpr int kW         = 320;
 constexpr int kH         = 240;
 constexpr int kPeriodMs  = 100;  // inference adds its own time
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
-constexpr int kSpeed     = 300;
+constexpr int kSpeed     = 700;
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
 constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xa8;
@@ -176,7 +176,10 @@ static void task(void*)
             if (seen) searching = false;
             stackchan::leds::setSearching(searching && !seen);
             // Idle motion would pull the head away from the face or the scan.
-            const bool engaged = seen || searching;
+            // Hold the head still for a while after the face drops out, and for the whole
+            // interaction: no idle drift away from the user.
+            const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
+            const bool engaged = seen || searching || (lastSeenAt && now - lastSeenAt < (interacting ? 15000000 : 4000000));
             if (engaged != modifyLocked) {
                 if (engaged && !GetStackChan().motion().isModifyLocked()) {
                     GetStackChan().motion().setModifyLock(true);

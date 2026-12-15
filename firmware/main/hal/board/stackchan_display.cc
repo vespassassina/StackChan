@@ -342,7 +342,6 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
         else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
         stackchan::leds::setMood(mood);
-        stackchan::leds::setSleeping(mood == Mood::Sleepy);
     }
 
     // Map emotion string to stackchan::Emotion

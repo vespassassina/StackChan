@@ -68,6 +68,7 @@ uint8_t board_get_speaker_volume();
 void app_play_sound(const std::string_view& sound);
 // Tell the agent something happened (sent as user text). Only acts while a conversation is open.
 // The wake-word "wowoop" (interaction starts) and its downward twin (interaction ends).
+void app_wake();  // start an interaction (popup + listening), as the wake word does
 void app_play_popup();
 void app_play_popdown();
 void app_notify_agent(const std::string& text);
