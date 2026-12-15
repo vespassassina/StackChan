@@ -1,5 +1,6 @@
 #include "led_driver.h"
 #include <hal/hal.h>
+#include <stackchan/sensors/light_state.h>
 #include <atomic>
 #include <cstring>
 
@@ -72,10 +73,13 @@ void tick()
     State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
     Frame f;
     if (s.phase == Phase::Idle) {
-        // Not interacting: strictly dark, except an error cue and the low-battery pulse.
+        // Not interacting: dark, except error, low battery, and (outside sleep hours) alarms and attention cues.
         const uint32_t cu = g_cue_at.load();
         const Cue cue     = static_cast<Cue>(g_cue.load());
-        if (cu != 0 && idleAllows(cue) && now - (cu - 1) < cueDurationMs(cue)) {
+        const bool night  = stackchan::sensors::nightActive.load();
+        if (g_alarm.load() && idleAlarmAllowed(night)) {
+            f = renderAlarm(now);
+        } else if (cu != 0 && idleAllows(cue, night) && now - (cu - 1) < cueDurationMs(cue)) {
             f = renderCue(cue, now - (cu - 1));
         } else {
             static Battery bat;

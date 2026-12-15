@@ -45,8 +45,9 @@ server.
   rainbow on the LEDs when ready.
 
 ### LEDs
-- Dark unless something needs you: charging glow, low-battery pulse, error
-  and alarm cues. Rainbow at boot.
+- Strictly off when not interacting. Always allowed: low-battery pulse and
+  error. Outside sleep hours (07:00 to 21:00) also: timer alarms, attention
+  requests and notifications. Blue pulse and cues during a conversation.
 
 ### Local API (opt-in)
 - `POST http://<robot-ip>:8080/mcp`, JSON-RPC, the same tools the AI agent has.

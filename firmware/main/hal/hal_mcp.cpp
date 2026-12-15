@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include <stackchan/events/wake.h>
+#include <stackchan/leds/led_driver.h>
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/modifiers/idle_params.h>
@@ -448,6 +449,7 @@ void Hal::xiaozhi_mcp_init()
                        [](const PropertyList& pr) -> ReturnValue {
                            auto text = pr["text"].value<std::string>();
                            if (text.size() > 120) text.resize(120);
+                           stackchan::leds::playCue(stackchan::leds::Cue::Interact);  // notification (day only while idle)
                            LvglLockGuard lock;
                            view::pop_a_toast(text, view::ToastType::Info, pr["seconds"].value<int>() * 1000u);
                            return true;

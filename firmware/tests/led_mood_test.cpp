@@ -119,8 +119,12 @@ int main()
 
     // When not interacting only low battery and error may light the LEDs.
     {
-        assert(idleAllows(Cue::Error) && idleAllows(Cue::LowBattery));
-        for (Cue c : {Cue::Found, Cue::Touch, Cue::Cuddle, Cue::Interact, Cue::Wave}) assert(!idleAllows(c));
+        for (bool night : {false, true}) assert(idleAllows(Cue::Error, night) && idleAllows(Cue::LowBattery, night));
+        for (bool night : {false, true})
+            for (Cue c : {Cue::Found, Cue::Touch, Cue::Cuddle, Cue::Wave}) assert(!idleAllows(c, night));
+        // Attention / notification (Interact) and timer alarms: daytime only.
+        assert(idleAllows(Cue::Interact, false) && !idleAllows(Cue::Interact, true));
+        assert(idleAlarmAllowed(false) && !idleAlarmAllowed(true));
     }
 
     // Rainbow greeting: colours differ along the strip, move over time, stay capped, end dark.

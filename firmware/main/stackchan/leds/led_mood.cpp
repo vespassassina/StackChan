@@ -103,9 +103,14 @@ Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms)
     return f;
 }
 
-bool idleAllows(Cue c)
+bool idleAllows(Cue c, bool night)
 {
-    return c == Cue::Error || c == Cue::LowBattery;
+    return c == Cue::Error || c == Cue::LowBattery || (c == Cue::Interact && !night);
+}
+
+bool idleAlarmAllowed(bool night)
+{
+    return !night;
 }
 
 Frame renderRainbow(uint32_t t_ms)
