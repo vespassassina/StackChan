@@ -1,3 +1,4 @@
+#include <cmath>
 #include "frame_convert.h"
 #include <algorithm>
 
@@ -46,6 +47,27 @@ FaceOffset boxOffset(int left, int top, int right, int bottom, int width, int he
     o.x            = std::clamp((cx - width * 0.5f) / (width * 0.5f), -1.0f, 1.0f);
     o.y            = std::clamp((cy - height * 0.5f) / (height * 0.5f), -1.0f, 1.0f);
     return o;
+}
+
+void stretchContrast(uint8_t* rgb, int w, int h)
+{
+    if (!rgb || w <= 0 || h <= 0) return;
+    const int n = w * h;
+    int hist[256] = {0};
+    for (int i = 0; i < n; i++) hist[rgb[i * 3 + 1]]++;
+    int lo = 0, hi = 255, acc = 0;
+    const int cut = n / 50;
+    for (int v = 0; v < 256; v++) { acc += hist[v]; if (acc > cut) { lo = v; break; } }
+    acc = 0;
+    for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cut) { hi = v; break; } }
+    uint8_t lut[256];
+    const bool stretch = hi - lo >= 8;
+    for (int v = 0; v < 256; v++) {
+        float x = stretch ? (float)(v - lo) / (hi - lo) : v / 255.0f;
+        x = x < 0 ? 0 : x > 1 ? 1 : x;
+        lut[v] = (uint8_t)(255.0f * std::sqrt(x) + 0.5f);  // gamma 0.5 lifts shadows (backlit faces)
+    }
+    for (int i = 0; i < n * 3; i++) rgb[i] = lut[rgb[i]];
 }
 
 }  // namespace stackchan::tracking

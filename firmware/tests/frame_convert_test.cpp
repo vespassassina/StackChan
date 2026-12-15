@@ -1,4 +1,5 @@
 #include <stackchan/tracking/frame_convert.h>
+#include <stackchan/tracking/scan_plan.h>
 #include <cassert>
 #include <cstdio>
 #include <vector>
@@ -53,6 +54,28 @@ int main()
         assert(l.x < -0.7f && l.y < -0.6f);
         auto z = boxOffset(0, 0, 10, 10, 0, 0);
         assert(z.x == 0 && z.y == 0);
+    }
+    // contrast stretch: dark frame 10..50 spreads to the full range
+    {
+        std::vector<uint8_t> px(100 * 3);
+        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) px[i * 3 + c] = 10 + i * 40 / 99;
+        stretchContrast(px.data(), 10, 10);
+        assert(px[1] <= 10 && px[99 * 3 + 1] >= 245);
+        // shadows lifted: a mid-dark value comes out brighter than linear
+        std::vector<uint8_t> w(100 * 3);
+        for (int i = 0; i < 100; i++) for (int c = 0; c < 3; c++) w[i * 3 + c] = i * 255 / 99;
+        stretchContrast(w.data(), 10, 10);
+        assert(w[25 * 3 + 1] > 25 * 255 / 99 + 40);
+        stretchContrast(nullptr, 10, 10);
+    }
+    // scan plan: starts centred, visits both sides, ends
+    {
+        ScanPose p;
+        assert(scanPoseAt(0, p) && p.yaw == 0);
+        assert(scanPoseAt(kScanHoldMs + 1, p) && p.yaw < 0);
+        assert(scanPoseAt(2 * kScanHoldMs + 1, p) && p.yaw > 0);
+        assert(!scanPoseAt(kScanPoseCount * kScanHoldMs, p));
+        assert(!scanPoseAt(-1, p));
     }
     std::puts("frame_convert_test ok");
     return 0;

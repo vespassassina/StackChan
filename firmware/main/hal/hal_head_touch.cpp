@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <stackchan/tracking/face_tracking_service.h>
 #include "hal.h"
 #include "drivers/Si12T/Si12T.h"
 #include "board/hal_bridge.h"
@@ -137,6 +138,7 @@ static void _head_touch_update_task(void* param)
         // Update and fire event
         gesture = recognizer.update(data);
         if (gesture != HeadPetGesture::None) {
+            if (gesture == HeadPetGesture::Press) stackchan::tracking::requestFaceSearch();
             GetHAL().onHeadPetGesture.emit(gesture);
         }
 

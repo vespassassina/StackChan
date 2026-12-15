@@ -1,6 +1,9 @@
 #include "face_tracking_service.h"
 #include "face_pid.h"
 #include "frame_convert.h"
+#include "scan_plan.h"
+#include "mic_service.h"
+#include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
 #include <human_face_detect.hpp>
@@ -17,9 +20,13 @@ namespace stackchan::tracking {
 static const char* TAG = "face_track";
 static std::atomic<bool> g_run{false};
 static std::atomic<bool> g_alive{false};
+static std::atomic<bool> g_search{false};
+static std::atomic<bool> g_seen{false};
+static std::atomic<bool> g_searching{false};
+static std::atomic<float> g_ex{0}, g_ey{0};
 
-constexpr int kW         = 160;
-constexpr int kH         = 120;
+constexpr int kW         = 320;
+constexpr int kH         = 240;
 constexpr int kPeriodMs  = 200;  // ~5 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 300;
@@ -38,8 +45,13 @@ static void task(void*)
     }
     {
         HumanFaceDetect detector;
+        detector.set_score_thr(0.1f, 0);
+        detector.set_score_thr(0.5f, 1);
         FaceTracker tracker;
         int64_t last = esp_timer_get_time();
+        int64_t searchStart = last;  // boot: look around for a face first
+        bool searching      = true;
+        bool wasListening   = false;
 
         while (g_run) {
             vTaskDelay(pdMS_TO_TICKS(kPeriodMs));
@@ -62,6 +74,7 @@ static void task(void*)
                 }
                 downscaleToRgb888(camera->GetFrameData(), camera->GetFrameWidth(), camera->GetFrameHeight(), fmt,
                                   buf, kW, kH);
+                stretchContrast(buf, kW, kH);
             }
             dl::image::img_t img;
             img.data     = buf;
@@ -78,13 +91,33 @@ static void task(void*)
                 }
             }
             static int n = 0;
-            if (++n % 10 == 0)
-                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d off=%.2f,%.2f", camera->GetFrameWidth(),
-                         camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(), ex, ey);
+            if (++n % 2 == 0)
+                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f", camera->GetFrameWidth(),
+                         camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
+                         res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey);
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;
             auto out          = tracker.update(ex, ey, seen, dt);
+            // Triggers: touch/explicit request, wake word (device turns to listening).
+            const bool listening = Application::GetInstance().GetDeviceState() == kDeviceStateListening;
+            const bool wake = listening && !wasListening;
+            if (g_search.exchange(false) || wake) {
+                searching   = true;
+                searchStart = now;
+                // A voice we heard clearly beats a blind sweep: face it, then look.
+                if (wake && !seen && turnToVoice()) searching = false;
+            }
+            g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
+            wasListening = listening;
+            if (seen) searching = false;
+            if (!seen && searching) {
+                ScanPose p;
+                if (scanPoseAt((int)((now - searchStart) / 1000), p))
+                    GetStackChan().motion().moveWithSpeed(p.yaw, p.pitch, kScanSpeed);
+                else
+                    searching = false;
+            }
             if (seen) {
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
@@ -96,6 +129,11 @@ static void task(void*)
     heap_caps_free(buf);
     g_alive = false;
     vTaskDelete(nullptr);
+}
+
+FaceState faceState()
+{
+    return {g_run.load(), g_seen.load(), g_ex.load(), g_ey.load(), g_searching.load()};
 }
 
 bool setFaceTracking(bool enabled)
@@ -116,5 +154,7 @@ bool setFaceTracking(bool enabled)
 }
 
 bool isFaceTracking() { return g_run; }
+
+void requestFaceSearch() { g_search = true; }
 
 }  // namespace stackchan::tracking
