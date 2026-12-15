@@ -30,6 +30,7 @@ constexpr int kH         = 240;
 constexpr int kPeriodMs  = 200;  // ~5 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 300;
+constexpr bool kDumpFrames = true;  // debug: raw green-channel dump over serial
 
 static void task(void*)
 {
@@ -74,7 +75,25 @@ static void task(void*)
                 }
                 downscaleToRgb888(camera->GetFrameData(), camera->GetFrameWidth(), camera->GetFrameHeight(), fmt,
                                   buf, kW, kH);
+                static int sn = 0;
+                const bool report = (++sn % 10 == 0);
+                FrameStats raw{};
+                if (report) raw = frameStats(buf, kW, kH);
+                if (kDumpFrames && (sn == 15 || sn == 60)) {
+                    printf("FRM %d\n", sn);
+                    for (int y = 0; y < kH; y++) {
+                        printf("R:");
+                        for (int x = 0; x < kW; x++) printf("%02x", buf[(y * kW + x) * 3 + 1]);
+                        printf("\n");
+                    }
+                    printf("FRMEND\n");
+                }
                 stretchContrast(buf, kW, kH);
+                if (report) {
+                    const FrameStats st = frameStats(buf, kW, kH);
+                    ESP_LOGI(TAG, "luma raw mean=%.0f p2=%d p98=%d clip=%.2f/%.2f sharp=%.0f | stretched mean=%.0f sharp=%.0f",
+                             raw.mean, raw.p2, raw.p98, raw.clippedLow, raw.clippedHigh, raw.sharpness, st.mean, st.sharpness);
+                }
             }
             dl::image::img_t img;
             img.data     = buf;

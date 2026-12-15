@@ -15,6 +15,16 @@ void downscaleToRgb888(const uint8_t* src, int sw, int sh, SrcFormat fmt, uint8_
 // then a sqrt curve lifts shadows. Dark or backlit frames otherwise give the detector nothing.
 void stretchContrast(uint8_t* rgb, int w, int h);
 
+// What the sensor delivered, measured on the green channel of an RGB888 frame.
+struct FrameStats {
+    float mean;
+    int   p2, p98;            // 2nd and 98th percentile
+    float clippedLow;         // fraction of pixels <= 4
+    float clippedHigh;        // fraction of pixels >= 251
+    float sharpness;          // variance of the 4-neighbour Laplacian; low = blur or flat
+};
+FrameStats frameStats(const uint8_t* rgb, int w, int h);
+
 struct FaceOffset {
     float x = 0;  // positive: face right of centre
     float y = 0;  // positive: face below centre

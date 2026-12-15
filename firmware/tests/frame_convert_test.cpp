@@ -68,6 +68,22 @@ int main()
         assert(w[25 * 3 + 1] > 25 * 255 / 99 + 40);
         stretchContrast(nullptr, 10, 10);
     }
+    // frame stats: what the camera hands the detector
+    {
+        std::vector<uint8_t> flat(16 * 16 * 3, 100);
+        auto f = frameStats(flat.data(), 16, 16);
+        assert(f.mean > 99.f && f.mean < 101.f && f.sharpness < 0.01f && f.clippedLow == 0.f && f.clippedHigh == 0.f);
+        std::vector<uint8_t> chk(16 * 16 * 3);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)
+            for (int c = 0; c < 3; c++) chk[(y * 16 + x) * 3 + c] = ((x + y) & 1) ? 255 : 0;
+        auto g = frameStats(chk.data(), 16, 16);
+        assert(g.sharpness > 1000.f && g.clippedLow > 0.4f && g.clippedHigh > 0.4f);
+        std::vector<uint8_t> dark(16 * 16 * 3, 20);
+        auto d = frameStats(dark.data(), 16, 16);
+        assert(d.p98 == 20 && d.p2 == 20 && d.mean < 21.f);
+        auto z = frameStats(nullptr, 0, 0);
+        assert(z.mean == 0.f);
+    }
     // scan plan: starts centred, visits both sides, ends
     {
         ScanPose p;

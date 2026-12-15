@@ -70,4 +70,35 @@ void stretchContrast(uint8_t* rgb, int w, int h)
     for (int i = 0; i < n * 3; i++) rgb[i] = lut[rgb[i]];
 }
 
+FrameStats frameStats(const uint8_t* rgb, int w, int h)
+{
+    FrameStats f{};
+    if (!rgb || w < 3 || h < 3) return f;
+    const int n = w * h;
+    int hist[256] = {0};
+    double sum = 0;
+    for (int i = 0; i < n; i++) { hist[rgb[i * 3 + 1]]++; sum += rgb[i * 3 + 1]; }
+    f.mean = (float)(sum / n);
+    int acc = 0;
+    f.p2 = 0; f.p98 = 255;
+    for (int v = 0; v < 256; v++) { acc += hist[v]; if (acc > n / 50) { f.p2 = v; break; } }
+    acc = 0;
+    for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc > n / 50) { f.p98 = v; break; } }
+    int lo = 0, hi = 0;
+    for (int v = 0; v <= 4; v++) lo += hist[v];
+    for (int v = 251; v < 256; v++) hi += hist[v];
+    f.clippedLow = (float)lo / n;
+    f.clippedHigh = (float)hi / n;
+    double ls = 0, lq = 0;
+    int c = 0;
+    for (int y = 1; y < h - 1; y++)
+        for (int x = 1; x < w - 1; x++) {
+            auto g = [&](int xx, int yy) { return (int)rgb[(yy * w + xx) * 3 + 1]; };
+            const double l = 4 * g(x, y) - g(x - 1, y) - g(x + 1, y) - g(x, y - 1) - g(x, y + 1);
+            ls += l; lq += l * l; c++;
+        }
+    f.sharpness = (float)(lq / c - (ls / c) * (ls / c));
+    return f;
+}
+
 }  // namespace stackchan::tracking
