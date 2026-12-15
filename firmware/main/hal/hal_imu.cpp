@@ -8,6 +8,7 @@
 #include "drivers/bmi270/bmi270.h"
 #include "utils/motion_detector/motion_detector.h"
 #include <stackchan/motion/imu_pose.h>
+#include <stackchan/sensors/light_state.h>
 #include <mooncake_log.h>
 #include <memory>
 
@@ -26,6 +27,9 @@ static void _imu_task(void* param)
             auto& data = _bmi270->getData();
             // mclog::debug("IMU Accel: {:.2f}\t{:.2f}\t{:.2f}", data.accel_x, data.accel_y, data.accel_z);
 
+            stackchan::sensors::accelX.store(data.accel_x);
+            stackchan::sensors::accelY.store(data.accel_y);
+            stackchan::sensors::accelZ.store(data.accel_z);
             motion_detector->update(data.accel_x, data.accel_y, data.accel_z);
 
             if (motion_detector->isShakeDetected()) {

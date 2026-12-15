@@ -18,6 +18,9 @@
 namespace stackchan::sensors {
 std::atomic<bool> nightActive{false};
 std::atomic<float> roomLux{0.0f};
+std::atomic<int> proxRaw{0};
+std::atomic<bool> proxNear{false};
+std::atomic<float> accelX{0.0f}, accelY{0.0f}, accelZ{0.0f};
 std::atomic<bool> autoDimEnabled{true};
 }  // namespace stackchan::sensors
 
@@ -67,6 +70,7 @@ void lightTask(void*)
 
             float lux = smooth.add(luxFromAls(ch0, ch1, kAlsGain));
             roomLux.store(lux);
+            proxRaw.store(raw);
 
             if (autoDimEnabled.load()) {
                 int level = dim.update(lux, GetHAL().getBackLightBrightness(), nightActive.load());
@@ -74,6 +78,7 @@ void lightTask(void*)
             }
 
             ProxEvent ev = prox.update(raw);
+            proxNear.store(prox.isNear());
             if (ev == ProxEvent::Near) {
                 mclog::tagInfo(_tag, "near (ps {})", raw);
                 stackchan::events::onHandNear();

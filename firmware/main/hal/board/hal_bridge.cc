@@ -158,6 +158,12 @@ void app_wake()
     Application::GetInstance().WakeWordInvoke("");
 }
 
+void audio_level(float& rms, float& peak, uint32_t& age_ms)
+{
+    auto l = Application::GetInstance().GetAudioService().GetSoundLevel();
+    rms = l.rms; peak = l.peak; age_ms = l.age_ms;
+}
+
 bool audio_output_active()
 {
     return Application::GetInstance().GetAudioService().IsOutputActive();

@@ -242,6 +242,21 @@ void onPet()
     }
 }
 
+void requestAttention(bool urgent)
+{
+    static Cooldown once(4000);
+    if (!once.allow(GetHAL().millis())) return;
+    stackchan::leds::playCue(stackchan::leds::Cue::Interact);
+    hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+    stackchan::tracking::setFaceTracking(true);
+    stackchan::tracking::requestFaceSearch();  // turn toward whoever is around
+    if (urgent) {
+        LvglLockGuard lock;
+        if (GestureModifier::tryBegin())
+            GetStackChan().addModifier(std::make_unique<GestureModifier>(motion::Gesture::Surprise));
+    }
+}
+
 void onHandNear()
 {
     if (g_alarm.ringing(GetHAL().millis())) {
