@@ -1,0 +1,44 @@
+#include "led_driver.h"
+#include <hal/hal.h>
+#include <atomic>
+#include <cstring>
+
+namespace stackchan::leds {
+
+static std::atomic<uint8_t> g_phase{static_cast<uint8_t>(Phase::Idle)};
+static std::atomic<uint8_t> g_mood{static_cast<uint8_t>(Mood::Neutral)};
+
+void setPhase(Phase p)
+{
+    g_phase = static_cast<uint8_t>(p);
+    // A reply ends back at idle; the next interaction starts calm.
+    if (p == Phase::Idle) g_mood = static_cast<uint8_t>(Mood::Neutral);
+}
+
+void setMood(Mood m)
+{
+    g_mood = static_cast<uint8_t>(m);
+}
+
+void tick()
+{
+    static uint32_t last = 0;
+    static Frame prev{};
+    static bool prev_valid = false;
+
+    uint32_t now = GetHAL().millis();
+    if (now - last < 40) return;
+    last = now;
+
+    State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
+    Frame f = render(s, now);
+    if (prev_valid && std::memcmp(&f, &prev, sizeof(Frame)) == 0) return;
+    prev       = f;
+    prev_valid = true;
+
+    auto& hal = GetHAL();
+    for (int i = 0; i < kLedCount; i++) hal.setRgbColor(i, f.led[i].r, f.led[i].g, f.led[i].b);
+    hal.refreshRgb();
+}
+
+}  // namespace stackchan::leds

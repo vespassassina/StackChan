@@ -5,6 +5,7 @@
  */
 #include "hal.h"
 #include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/leds/led_driver.h>
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
@@ -196,6 +197,7 @@ static void _stackchan_update_task(void* param)
         }
 
         GetStackChan().update();
+        stackchan::leds::tick();
         stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {

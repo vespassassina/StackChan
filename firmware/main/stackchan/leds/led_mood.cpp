@@ -1,0 +1,90 @@
+#include "led_mood.h"
+#include <cmath>
+
+namespace stackchan::leds {
+
+namespace {
+
+constexpr float kPi = 3.14159265f;
+
+// Base colour per mood, 0..255 each; scaled to kMaxLevel at the end.
+Rgb baseColor(Mood m)
+{
+    switch (m) {
+        case Mood::Happy:  return {255, 170, 20};   // warm amber
+        case Mood::Angry:  return {255, 15, 0};     // red
+        case Mood::Sad:    return {20, 50, 255};    // deep blue
+        case Mood::Doubt:  return {170, 40, 255};   // purple
+        case Mood::Sleepy: return {70, 50, 200};    // dim indigo
+        default:           return {30, 190, 255};   // calm cyan
+    }
+}
+
+float wave(uint32_t t_ms, float period_ms, float phase = 0.f)
+{
+    return 0.5f + 0.5f * std::sin(2.f * kPi * (static_cast<float>(t_ms) / period_ms) + phase);
+}
+
+// Brightness 0..1 for one LED, from phase, mood, strip position and time.
+float intensity(const State& s, int pos, uint32_t t)
+{
+    switch (s.phase) {
+        case Phase::Idle:
+            return 0.f;
+        case Phase::Listening:
+            // Soft breathing; the mood tints it.
+            return 0.25f + 0.75f * wave(t, s.mood == Mood::Sleepy ? 3200.f : 1400.f);
+        case Phase::Thinking: {
+            // A bright spot chases around the strip with a short tail.
+            float head = std::fmod(static_cast<float>(t) / 120.f, static_cast<float>(kStripCount));
+            float d    = head - static_cast<float>(pos);
+            if (d < 0) d += kStripCount;
+            return d < 3.f ? 1.f - d / 3.f * 0.85f : 0.08f;
+        }
+        default:
+            break;
+    }
+    // Speaking: each mood has its own motion.
+    switch (s.mood) {
+        case Mood::Happy:
+            // Bouncy: a fast pulse that ripples along the strip.
+            return 0.3f + 0.7f * wave(t, 420.f, -static_cast<float>(pos) * 0.6f);
+        case Mood::Angry:
+            // Hard flicker.
+            return ((t / 70 + static_cast<uint32_t>(pos)) % 3 == 0) ? 0.35f : 1.f;
+        case Mood::Sad:
+            return 0.15f + 0.45f * wave(t, 2600.f);
+        case Mood::Doubt:
+            // Alternating pairs.
+            return (((t / 350) + static_cast<uint32_t>(pos)) % 2 == 0) ? 1.f : 0.2f;
+        case Mood::Sleepy:
+            return 0.1f + 0.35f * wave(t, 3600.f);
+        default:
+            return 0.3f + 0.7f * wave(t, 700.f);
+    }
+}
+
+uint8_t scale(uint8_t base, float k)
+{
+    float v = static_cast<float>(base) / 255.f * static_cast<float>(kMaxLevel) * k;
+    if (v < 0.f) v = 0.f;
+    if (v > kMaxLevel) v = kMaxLevel;
+    return static_cast<uint8_t>(v + 0.5f);
+}
+
+}  // namespace
+
+Frame render(const State& s, uint32_t t_ms)
+{
+    Frame f;
+    Rgb c = baseColor(s.mood);
+    for (int i = 0; i < kStripCount; i++) {
+        float k = intensity(s, i, t_ms);
+        Rgb out{scale(c.r, k), scale(c.g, k), scale(c.b, k)};
+        f.led[i]               = out;
+        f.led[i + kStripCount] = out;
+    }
+    return f;
+}
+
+}  // namespace stackchan::leds

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "stackchan_display.h"
+#include <stackchan/leds/led_driver.h>
 #include <esp_log.h>
 #include <esp_err.h>
 #include <esp_lvgl_port.h>
@@ -332,6 +333,17 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     auto& avatar = stackchan.avatar();
 
+    {
+        using stackchan::leds::Mood;
+        Mood mood = Mood::Neutral;
+        if (strcmp(emotion, "happy") == 0 || strcmp(emotion, "laughing") == 0) mood = Mood::Happy;
+        else if (strcmp(emotion, "angry") == 0) mood = Mood::Angry;
+        else if (strcmp(emotion, "sad") == 0 || strcmp(emotion, "crying") == 0) mood = Mood::Sad;
+        else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
+        else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
+        stackchan::leds::setMood(mood);
+    }
+
     // Map emotion string to stackchan::Emotion
     if (strcmp(emotion, "neutral") == 0) {
         avatar.setEmotion(Emotion::Neutral);
@@ -538,8 +550,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             speaking_modifier_id_ = -1;
         }
 
-        GetHAL().setRgbColor(0, 0, 50, 0);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Listening);
 
     } else if (strcmp(status, Lang::Strings::STANDBY) == 0) {
         _is_xiaozhi_ready = true;
@@ -553,17 +564,18 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
 
         is_idle = true;
 
-        GetHAL().setRgbColor(0, 0, 0, 0);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Idle);
 
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
         if (speaking_modifier_id_ < 0) {
             speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 180, false));
         }
 
-        GetHAL().setRgbColor(0, 0, 0, 50);
-        GetHAL().refreshRgb();
+        stackchan::leds::setPhase(stackchan::leds::Phase::Speaking);
     } else {
+        if (strcmp(status, Lang::Strings::CONNECTING) == 0) {
+            stackchan::leds::setPhase(stackchan::leds::Phase::Thinking);
+        }
         avatar.setSpeech(status);
     }
 
