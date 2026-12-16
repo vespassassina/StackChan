@@ -329,6 +329,18 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     DisplayLockGuard lock(this);
 
+    // The brain reaches for the shades far too often (D-038). Allow them once
+    // per 10 minutes; any other time "cool" shows as happy.
+    if (strcmp(emotion, "cool") == 0) {
+        static int64_t last_cool_us = -1;
+        const int64_t now_us = esp_timer_get_time();
+        if (last_cool_us >= 0 && now_us - last_cool_us < 600LL * 1000000LL) {
+            emotion = "happy";
+        } else {
+            last_cool_us = now_us;
+        }
+    }
+
     // ESP_LOGE(TAG, "SetEmotion: %s", emotion);
 
     auto& avatar = stackchan.avatar();
