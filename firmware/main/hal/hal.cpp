@@ -133,7 +133,7 @@ void Hal::updateHeapStatusLog()
     _confirm_ota_image_if_stable();
 
     static uint32_t last_log_tick = 0;
-    if (millis() - last_log_tick < 10000) {
+    if (millis() - last_log_tick < 60000) {
         return;
     }
     last_log_tick = millis();

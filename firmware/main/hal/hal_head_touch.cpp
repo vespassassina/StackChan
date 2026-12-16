@@ -55,22 +55,11 @@ static void _head_touch_update_task(void* param)
         si12t_read_touch_result(si12t, &touch_result);
         si12t_parse_touch_result_to(touch_result, intensity);
 
-        {   // measuring phantom touches: log every change of the raw reading (temporary)
-            static uint8_t last_raw = 0;
-            if (touch_result != last_raw) {
-                last_raw = touch_result;
-                mclog::tagInfo(_tag, "raw l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
-            }
-        }
         // Servo motion couples noise into the sensor: while the head moves, and 500 ms after, read as no touch (D-046).
         static uint32_t last_move_ms = 0;
         bool moving = GetStackChan().hasMotion() && GetStackChan().motion().isMoving();
         if (moving) last_move_ms = GetHAL().millis();
         bool quiet = (GetHAL().millis() - last_move_ms) > 700 || last_move_ms == 0;
-        {
-            static bool last_moving = false;
-            if (moving != last_moving) { last_moving = moving; mclog::tagInfo(_tag, "servo moving={}", moving); }
-        }
         // D-048: phantom blips (intensity 1, or a single read) are noise. A pad counts only at >= 2 on two reads in a row.
         static uint8_t prev_ok[3] = {0, 0, 0};
         uint8_t filtered[3];

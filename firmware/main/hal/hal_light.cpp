@@ -96,12 +96,7 @@ void lightTask(void*)
             }
 
             uint32_t now = GetHAL().millis();
-            static int last_ps = 0;
-            if (std::abs((int)raw - last_ps) >= 6) {  // calibration aid: log every real change
-                last_ps = raw;
-                mclog::tagInfo(_tag, "ps {}", raw);
-            }
-            if (now - last_log > 10000) {
+            if (now - last_log > 60000) {
                 last_log = now;
                 mclog::tagInfo(_tag, "lux {:.1f} (ch0 {} ch1 {}) ps {}", lux, ch0, ch1, raw);
             }
