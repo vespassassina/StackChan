@@ -377,6 +377,26 @@ private:
     std::string _ip, _mask, _gw, _dns, _error;
 };
 
+/** Setup > Wi-Fi > Web setup: QR for the phone page; the server lives while this screen is open. */
+class WebSetupWorker : public WorkerBase {
+public:
+    WebSetupWorker();
+    ~WebSetupWorker() override;
+    void update() override;
+
+private:
+    void refresh();
+
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _title, _info;
+    std::unique_ptr<uitk::lvgl_cpp::Qrcode> _qr;
+    std::unique_ptr<uitk::lvgl_cpp::Button> _back;
+    std::string _shown_url;
+    std::string _shown_info;
+    uint32_t _last_tick = 0;
+    bool _started       = false;
+};
+
 class LocalApiWorker : public WorkerBase {
 public:
     LocalApiWorker();

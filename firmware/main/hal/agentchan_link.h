@@ -26,6 +26,9 @@ void start(const std::string& typedHost, int brainPort = stackchan::pairing::kDe
 // Edit the server of an existing pairing without re-pairing: the token stays.
 // False when there is no pairing or a field is not storable.
 bool setServer(const std::string& host, int brainPort, int otaPort, const std::string& otaPath);
+// Save a pairing typed by hand (the web setup page). Empty `token` keeps the saved one; there must be one
+// either way. False when a field is not storable.
+bool saveManual(const std::string& host, int brainPort, int otaPort, const std::string& otaPath, const std::string& token);
 void cancel();
 Status status();
 

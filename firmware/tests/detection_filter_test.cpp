@@ -75,6 +75,43 @@ int main()
         auto r = f.update(face(-0.2f, 0.3f));
         assert(r.seen && r.x < 0.0f);
     }
+    // Partial face: a box clipped by the frame edge is accepted at a lower score and size.
+    {
+        DetectionFilter f;
+        Detection d = {true, -0.9f, 0.0f, 0.05f, 0.45f};
+        d.edge = true;
+        for (int i = 0; i < kAcquire - 1; i++) assert(!f.update(d).seen);
+        assert(f.update(d).seen);
+        // The same weak box inside the frame is still a ghost.
+        DetectionFilter g;
+        Detection w = {true, 0.0f, 0.0f, 0.05f, 0.45f};
+        for (int i = 0; i < 6; i++) assert(!g.update(w).seen);
+    }
+    // Locked: a weak, small detection near the lock keeps it (face turning away, half hidden).
+    {
+        DetectionFilter f;
+        lock(f, 0.3f, 0.0f);
+        for (int i = 0; i < 10; i++) assert(f.update(face(0.32f, 0, 0.12f, 0.45f)).seen);
+    }
+    // Face leaves at the right edge: the filter coasts toward it instead of freezing.
+    {
+        DetectionFilter f;
+        lock(f, 0.7f, 0.0f);
+        auto r = f.update(none());
+        assert(!r.seen && r.coast && r.x > 0.7f);
+        // Centre-lost faces do not coast: nowhere to turn to.
+        DetectionFilter c;
+        lock(c, 0.0f, 0.0f);
+        assert(!c.update(none()).coast);
+    }
+    // Coast ends with the lock.
+    {
+        DetectionFilter f;
+        lock(f, -0.8f, 0.0f);
+        int coasts = 0;
+        for (int i = 0; i < kMaxMisses + 3; i++) coasts += f.update(none()).coast;
+        assert(coasts == kMaxMisses);
+    }
     puts("detection_filter_test ok");
     return 0;
 }

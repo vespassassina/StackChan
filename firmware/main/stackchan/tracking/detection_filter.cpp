@@ -1,4 +1,5 @@
 #include "detection_filter.h"
+#include <algorithm>
 #include <cmath>
 
 namespace stackchan::tracking {
@@ -7,11 +8,12 @@ static float dist(float ax, float ay, float bx, float by) { return std::hypot(ax
 
 Filtered DetectionFilter::update(const Detection& d)
 {
-    const bool accept = d.present && d.score >= kMinScore && d.size >= kMinSize;
+    const bool partial = _locked || d.edge;
+    const bool accept  = d.present && d.score >= (partial ? kMinScorePartial : kMinScore) &&
+                         d.size >= (partial ? kMinSizePartial : kMinSize);
     if (!accept) {
         _candN = 0;
-        if (_locked && ++_misses > kMaxMisses) _locked = false;
-        return {};
+        return miss();
     }
     const bool agrees = _candN > 0 && dist(_cx, _cy, d.x, d.y) < kNearDist;
     _candN = agrees ? _candN + 1 : 1;
@@ -31,8 +33,19 @@ Filtered DetectionFilter::update(const Detection& d)
         _sy = d.y;
         return {true, _sx, _sy};
     }
-    if (_locked && ++_misses > kMaxMisses) _locked = false;
-    return {};
+    return miss();
+}
+
+Filtered DetectionFilter::miss()
+{
+    if (!_locked) return {};
+    if (++_misses > kMaxMisses) { _locked = false; return {}; }
+    if (std::fabs(_sx) < kCoastEdge && std::fabs(_sy) < kCoastEdge) return {};
+    Filtered f;
+    f.coast = true;
+    f.x = std::clamp(_sx * kCoastGain, -1.0f, 1.0f);
+    f.y = std::clamp(_sy * kCoastGain, -1.0f, 1.0f);
+    return f;
 }
 
 }  // namespace stackchan::tracking

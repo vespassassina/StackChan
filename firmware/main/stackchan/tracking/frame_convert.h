@@ -32,4 +32,11 @@ struct FaceOffset {
 
 FaceOffset boxOffset(int left, int top, int right, int bottom, int width, int height);
 
+// True when the box touches or leaves the frame: the face is cut off, so it is a partial face.
+bool boxTouchesEdge(int left, int top, int right, int bottom, int width, int height);
+
+// Like boxOffset, but a face cut by the frame edge is pushed outward. The visible part alone
+// would centre the head too far in; a face is about as wide as 0.9 of its height.
+FaceOffset boxOffsetPartial(int left, int top, int right, int bottom, int width, int height);
+
 }  // namespace stackchan::tracking

@@ -8,6 +8,7 @@
 #include "workers/workers.h"
 #include <mooncake.h>
 #include <cstdint>
+#include <lvgl.h>
 #include <memory>
 
 /**
@@ -29,6 +30,7 @@ private:
     std::unique_ptr<view::SelectMenuPage> _menu_page;
     std::unique_ptr<setup_workers::WorkerBase> _worker;
 
+    lv_obj_t* _back_btn   = nullptr;
     bool _destroy_menu    = false;
     bool _need_warm_reset = false;
     int _magic_count      = 0;

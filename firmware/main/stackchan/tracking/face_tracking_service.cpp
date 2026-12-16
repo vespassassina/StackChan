@@ -77,7 +77,7 @@ static void task(void*)
     {
         HumanFaceDetect detector;
         detector.set_score_thr(0.1f, 0);
-        detector.set_score_thr(0.5f, 1);
+        detector.set_score_thr(0.35f, 1);  // low: partial faces score weaker; the filter judges
         FaceTracker tracker;
         DetectionFilter filter;
         GlancePlanner glance;
@@ -147,17 +147,21 @@ static void task(void*)
                     return r.box.size() >= 4 ? (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) : 0;
                 };
                 auto best = std::max_element(res.begin(), res.end(), [&](const auto& a, const auto& b) {
-                    const bool ca = a.score >= 0.6f, cb = b.score >= 0.6f;
+                    const bool ca = a.score >= kMinScorePartial, cb = b.score >= kMinScorePartial;
                     if (ca != cb) return !ca;
                     return area(a) < area(b);
                 });
                 if (best->box.size() >= 4) {
-                    auto o   = boxOffset(best->box[0], best->box[1], best->box[2], best->box[3], kW, kH);
-                    det      = {true, o.x, o.y, (float)(best->box[2] - best->box[0]) / kW, best->score};
+                    const int l = best->box[0], t = best->box[1], r = best->box[2], b = best->box[3];
+                    auto o   = boxOffsetPartial(l, t, r, b, kW, kH);
+                    det      = {true, o.x, o.y, (float)(r - l) / kW, best->score, boxTouchesEdge(l, t, r, b, kW, kH)};
                 }
             }
             const Filtered fl = filter.update(det);
             if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
+            // Face left toward an edge: keep turning that way for a few frames.
+            const bool coast = fl.coast;
+            if (coast) { ex = fl.x; ey = fl.y; }
             static int n = 0;
             if (++n % 30 == 0)
                 ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
@@ -170,7 +174,7 @@ static void task(void*)
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;
-            auto out          = tracker.update(ex, ey, seen, dt);
+            auto out          = tracker.update(ex, ey, seen || coast, dt);
             // Triggers: touch/explicit request, wake word (device turns to listening).
             const bool listening = Application::GetInstance().GetDeviceState() == kDeviceStateListening;
             const bool wake = listening && !wasListening;
@@ -194,7 +198,7 @@ static void task(void*)
             // Hold the head still for a while after the face drops out, and for the whole
             // interaction: no idle drift away from the user.
             const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
-            const bool engaged = seen || searching || (lastSeenAt && now - lastSeenAt < (interacting ? 15000000 : 4000000));
+            const bool engaged = seen || coast || searching || (lastSeenAt && now - lastSeenAt < (interacting ? 15000000 : 4000000));
             if (engaged != modifyLocked) {
                 if (engaged && !GetStackChan().motion().isModifyLocked()) {
                     GetStackChan().motion().setModifyLock(true);
@@ -204,14 +208,14 @@ static void task(void*)
                     modifyLocked = false;
                 }
             }
-            if (!seen && searching) {
+            if (!seen && !coast && searching) {
                 ScanPose p;
                 if (scanPoseAt((int)((now - searchStart) / 1000), p))
                     GetStackChan().motion().moveWithSpeed(p.yaw, p.pitch, kScanSpeed);
                 else
                     searching = false;
             }
-            if (seen) {
+            if (seen || coast) {
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
@@ -222,7 +226,7 @@ static void task(void*)
                              m.getCurrentPitchAngle(), (int)out.yawDelta, (int)out.pitchDelta, yaw, pitch);
                 }
                 int gy = 0, gp = 0;
-                if (glance.update(now, true, interacting, gy, gp)) {
+                if (seen && glance.update(now, true, interacting, gy, gp)) {
                     // Offset from the pose at glance start, not from the moving head.
                     if (!glancing) { glancing = true; glanceYaw = m.getCurrentYawAngle(); glancePitch = m.getCurrentPitchAngle(); }
                     yaw   = std::clamp(glanceYaw + gy, kYawMin, kYawMax);

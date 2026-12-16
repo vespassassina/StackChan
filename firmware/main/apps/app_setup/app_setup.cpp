@@ -54,6 +54,11 @@ void AppSetup::onOpen()
                   _need_warm_reset = true;
                   _worker          = std::make_unique<WifiSetupWorker>();
               }},
+             {"Web setup",
+              [&]() {
+                  _destroy_menu = true;
+                  _worker       = std::make_unique<WebSetupWorker>();
+              }},
              {"Fixed IP",
               [&]() {
                   _destroy_menu = true;
@@ -184,6 +189,23 @@ void AppSetup::onOpen()
 
     view::create_home_indicator([&]() { close(); });
     view::create_status_bar();
+
+    // Top-right back arrow on the top layer: one tap leaves Setup from any screen.
+    // Swipe up works too, but not reliably.
+    _back_btn = lv_button_create(lv_layer_top());
+    lv_obj_set_size(_back_btn, 40, 32);
+    lv_obj_align(_back_btn, LV_ALIGN_TOP_RIGHT, -4, 4);
+    lv_obj_set_style_radius(_back_btn, 16, 0);
+    lv_obj_set_style_bg_color(_back_btn, lv_color_hex(0xB8D3FD), 0);
+    lv_obj_set_style_bg_opa(_back_btn, LV_OPA_80, 0);
+    lv_obj_set_style_shadow_width(_back_btn, 0, 0);
+    lv_obj_t* arrow = lv_label_create(_back_btn);
+    lv_label_set_text(arrow, LV_SYMBOL_LEFT);
+    lv_obj_set_style_text_color(arrow, lv_color_hex(0x26206A), 0);
+    lv_obj_center(arrow);
+    lv_obj_add_event_cb(
+        _back_btn, [](lv_event_t* e) { static_cast<AppSetup*>(lv_event_get_user_data(e))->close(); }, LV_EVENT_CLICKED,
+        this);
 }
 
 void AppSetup::onRunning()
@@ -224,6 +246,10 @@ void AppSetup::onClose()
     _menu_page.reset();
     _worker.reset();
 
+    if (_back_btn) {
+        lv_obj_delete(_back_btn);
+        _back_btn = nullptr;
+    }
     view::destroy_home_indicator();
     view::destroy_status_bar();
 

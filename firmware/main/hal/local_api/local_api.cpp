@@ -28,6 +28,7 @@ constexpr size_t kMaxBody       = 2048;
 constexpr int kToolTimeoutMs    = 10000;
 
 std::atomic<bool> s_enabled{false};
+std::atomic<bool> s_tripped{false};  // switched off by 3 bad tokens; the server stays up to say so until Setup turns it on
 std::mutex s_mutex;  // guards s_token and s_throttle: the HTTP task and the Setup page both touch them
 std::string s_token;
 Throttle s_throttle;
@@ -40,13 +41,23 @@ void load()
 {
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t en = 0;
+    uint8_t en = 0, trip = 0;
     nvs_get_u8(h, "en", &en);
+    nvs_get_u8(h, "trip", &trip);
     char buf[8] = {};
     size_t len  = sizeof(buf);
     if (nvs_get_str(h, "tok", buf, &len) == ESP_OK && isValidToken(buf)) s_token = buf;
     nvs_close(h);
     s_enabled = en && !s_token.empty();
+    s_tripped = trip && !s_enabled;
+}
+
+// The Setup page runs in the Launcher, where nothing calls startIfEnabled(). Load lazily, so the page
+// shows the stored state and a toggle does not mint a new token over the saved one.
+void ensureLoaded()
+{
+    static std::once_flag once;
+    std::call_once(once, [] { load(); });
 }
 
 void save()
@@ -57,6 +68,7 @@ void save()
         return;
     }
     nvs_set_u8(h, "en", s_enabled ? 1 : 0);
+    nvs_set_u8(h, "trip", s_tripped ? 1 : 0);
     nvs_set_str(h, "tok", s_token.c_str());
     nvs_commit(h);
     nvs_close(h);
@@ -75,10 +87,16 @@ struct Pending {
     ~Pending() { vSemaphoreDelete(done); }
 };
 
+void ensureWorker();
+
 esp_err_t mcpHandler(httpd_req_t* req)
 {
     char auth[32] = {};
     const bool haveAuth = httpd_req_get_hdr_value_str(req, "Authorization", auth, sizeof(auth)) == ESP_OK;
+    bool tripped = false;
+    if (s_tripped && !s_enabled)
+        return fail(req, "403 Forbidden",
+                    "{\"error\":\"local api disabled after 3 bad tokens\",\"fix\":\"turn it on again in Setup > Network API on the robot\"}");
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         const uint32_t now = nowMs();
@@ -92,11 +110,20 @@ esp_err_t mcpHandler(httpd_req_t* req)
             return fail(req, "429 Too Many Requests", body);
         }
         if (!haveAuth || !bearerMatches(auth, s_token)) {
-            s_throttle.recordFail(now);
+            tripped = s_throttle.recordFail(now);
             ESP_LOGW(TAG, "rejected request: bad token");
-            return fail(req, "401 Unauthorized", "{\"error\":\"bad token\"}");
+            if (!tripped) return fail(req, "401 Unauthorized", "{\"error\":\"bad token\"}");
+            // 3 wrong tokens: switch the API off. The owner turns it on again in Setup, which makes a new token.
+            s_enabled = false;
+            s_tripped = true;
+            save();
+            ESP_LOGW(TAG, "3 bad tokens: Local API disabled");
         }
         s_throttle.recordOk();
+    }
+    if (tripped) {
+        return fail(req, "403 Forbidden",
+                    "{\"error\":\"local api disabled after 3 bad tokens\",\"fix\":\"turn it on again in Setup > Network API on the robot\"}");
     }
 
     if (req->content_len == 0 || req->content_len > kMaxBody) return fail(req, "400 Bad Request", "{\"error\":\"body size\"}");
@@ -120,12 +147,11 @@ esp_err_t mcpHandler(httpd_req_t* req)
         auto* name   = cJSON_IsObject(params) ? cJSON_GetObjectItem(params, "name") : nullptr;
         if (cJSON_IsString(name) && std::string(name->valuestring) == "self.camera.take_photo")
             return fail(req, "403 Forbidden", "{\"error\":\"take_photo is not available locally\"}");
-        // Tools run on the AI agent's main loop; before it starts they would queue and fire later.
-        if (!hal_bridge::is_xiaozhi_mode())
-            return fail(req, "503 Service Unavailable", "{\"error\":\"open the AI agent first\"}");
     }
 
     auto pending = std::make_shared<Pending>();
+    // Run tools on this task, so the API answers in every app, not only while the voice app's main loop runs.
+    McpServer::SetInlineCalls(true);
     McpServer::GetInstance().ParseMessage(body, [pending](const std::string& r) {
         pending->reply = r;
         xSemaphoreGive(pending->done);
@@ -148,7 +174,7 @@ void startServer()
     if (s_server) return;
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port    = kPort;
-    cfg.stack_size     = 8192;
+    cfg.stack_size     = 12288;
     cfg.max_open_sockets = 3;
     cfg.lru_purge_enable = true;
     if (httpd_start(&s_server, &cfg) != ESP_OK) {
@@ -178,14 +204,14 @@ void stopServer()
 void workerLoop(void*)
 {
     for (;;) {
-        switch (nextAction(s_enabled, s_server != nullptr, haveIp())) {
+        switch (nextAction(s_enabled || s_tripped, s_server != nullptr, haveIp())) {
             case ServerAction::Start: startServer(); break;
             case ServerAction::Stop: stopServer(); break;
             case ServerAction::None:
-                if (!s_enabled && !s_server) {
+                if (!s_enabled && !s_tripped && !s_server) {
                     s_worker = false;
                     // A toggle may have landed between the check and the flag: take the job back if so.
-                    if ((!s_enabled && !s_server) || s_worker.exchange(true)) {
+                    if ((!s_enabled && !s_tripped && !s_server) || s_worker.exchange(true)) {
                         vTaskDelete(nullptr);
                         return;
                     }
@@ -201,12 +227,23 @@ void ensureWorker()
 }
 }  // namespace
 
-bool enabled() { return s_enabled; }
+bool enabled()
+{
+    ensureLoaded();
+    return s_enabled;
+}
 
 std::string token()
 {
+    ensureLoaded();
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_enabled ? s_token : std::string();
+}
+
+bool tripped()
+{
+    ensureLoaded();
+    return s_tripped && !s_enabled;
 }
 
 int lockedSeconds()
@@ -227,7 +264,9 @@ std::string address()
 
 void setEnabled(bool on)
 {
-    if (on == s_enabled) return;
+    ensureLoaded();
+    if (on == s_enabled && !(s_tripped && !on)) return;
+    s_tripped = false;
     if (on) {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_token = generateToken([] { return esp_random(); });
@@ -244,7 +283,7 @@ void setEnabled(bool on)
 
 void startIfEnabled()
 {
-    load();
+    ensureLoaded();
     if (s_enabled) ensureWorker();
 }
 

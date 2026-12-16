@@ -1,0 +1,128 @@
+// The web setup page: one embedded file. Theme: AgentChan Night Lab, light first, dark follows the phone.
+// Roles and values come from AgentChan/DESIGN.md; one accent (Save). Fonts fall back to the system's.
+#pragma once
+
+namespace web_setup {
+
+inline constexpr char kPage[] = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StackChan</title>
+<style>
+:root{--bg:#fcfdfe;--surface:#fff;--border:#d1d5dd;--text:#1e1f23;--muted:#565b64;--accent:#00976d;--accent-text:#006c4d;--accent-subtle:#d0fce7;--bad:#c0392b;--r:10px}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1013;--surface:#16191d;--border:#2a2f36;--text:#e8eaed;--muted:#9aa1ab;--accent:#00c28c;--accent-text:#5ee0b4;--accent-subtle:#0b2a21;--bad:#ff7a6b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 "Space Grotesk",system-ui,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 16px;display:flex;align-items:center;gap:8px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--muted);display:flex;align-items:center;gap:8px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+input:not([type=checkbox]),select{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:15px "JetBrains Mono",ui-monospace,monospace}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+select{font:15px "JetBrains Mono",ui-monospace,monospace;background:var(--bg);color:var(--text)}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.bar{display:flex;gap:8px;align-items:center;margin-top:14px}
+button{min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+button.save{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5}
+.pill{font:13px "JetBrains Mono",ui-monospace,monospace;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.pill.ok{color:var(--accent-text)}.pill.no{color:var(--bad)}
+.sw{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px;overflow-wrap:anywhere}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--accent-subtle);color:var(--accent-text);font-size:12px}
+</style></head><body>
+<h1><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="3"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M12 3v3"/></svg>StackChan <span class="tag" id="ip"></span></h1>
+
+<div class="card" id="brain"><h2 title="Brain: the AgentChan server"><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-3 6 4 4 0 0 0 3 6 4 4 0 0 0 8 0 4 4 0 0 0 3-6 4 4 0 0 0-3-6 4 4 0 0 0-4-4z"/></svg>Brain</h2>
+<label>Host</label><input id="b_host" inputmode="url" autocapitalize="none" spellcheck="false">
+<div class="row"><div><label title="Pairing API">API port</label><input id="b_port" inputmode="numeric"></div><div><label title="Voice setup (OTA) port">OTA port</label><input id="b_ota" inputmode="numeric"></div></div>
+<label>OTA path</label><input id="b_path" autocapitalize="none" spellcheck="false">
+<label>Token</label><input id="b_tok" autocapitalize="none" spellcheck="false" placeholder="">
+<div class="bar"><button id="b_test" title="Test"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button><button class="save" id="b_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="b_res"></span></div></div>
+
+<div class="card" id="voice"><h2 title="Voice: the websocket the robot talks to"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voice</h2>
+<label>URL</label><input id="v_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="ws://host:8000/xiaozhi/v1/">
+<label>Token</label><input id="v_tok" autocapitalize="none" spellcheck="false">
+<div class="bar"><button id="v_test" title="Test"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button><button class="save" id="v_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="v_res"></span></div></div>
+
+<div class="card" id="api"><h2 title="Robot API: the brain calls the robot here"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 6l-4 12"/></svg>Robot API</h2>
+<div class="sw"><span class="pill" id="a_state"></span><button id="a_sw" title="Switch"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></button></div>
+<div class="mono" id="a_ep"></div><div class="mono" id="a_tok"></div></div>
+
+<div class="card" id="dev"><h2 title="Device"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Device</h2>
+<label title="Screen brightness">Brightness</label><input id="d_br" type="range" min="10" max="100" step="5">
+<label title="Speaker volume">Volume</label><input id="d_vol" type="range" min="0" max="100" step="5">
+<label>Timezone</label><select id="d_tz"></select>
+<label title="Switch off after this long idle (0 = never)">Idle off, minutes</label><input id="d_idle" type="number" min="0" max="60" step="5" inputmode="numeric">
+<div class="sw"><span title="Also switch off while charging">Off while charging</span><input type="checkbox" id="d_chg"></div>
+<div class="bar"><button class="save" id="d_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="d_res"></span></div></div>
+
+<div class="card" id="beh"><h2 title="Behaviour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Behaviour</h2>
+<div class="sw"><span title="Moves by itself when idle">Standby moves</span><input type="checkbox" id="h_standby"></div>
+<div class="sw"><span title="Twice as often">Lively</span><input type="checkbox" id="h_lively"></div>
+<div class="sw"><span title="Dim the screen in the dark">Auto-dim</span><input type="checkbox" id="h_dim"></div>
+<div class="sw"><span title="Hide everything but alerts at night">Night dim</span><input type="checkbox" id="h_night"></div>
+<div class="sw"><span title="Show what it says">Subtitles</span><input type="checkbox" id="h_subs"></div>
+<div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
+
+<div class="card" id="net"><h2 title="Network: fixed IP"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg>Network</h2>
+<div class="sw"><span title="Off = the router picks the address (DHCP)">Fixed IP</span><input type="checkbox" id="n_fixed"></div>
+<div id="n_f"><label>IP</label><input id="n_ip" inputmode="decimal" autocapitalize="none">
+<label>Mask</label><input id="n_mask" inputmode="decimal" autocapitalize="none">
+<label>Gateway</label><input id="n_gw" inputmode="decimal" autocapitalize="none">
+<label title="Empty = the gateway answers">DNS</label><input id="n_dns" inputmode="decimal" autocapitalize="none"></div>
+<div class="bar"><button class="save" id="n_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="n_res"></span></div></div>
+
+<div class="card"><h2 title="Back to the M5 cloud"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>M5 cloud</h2>
+<div class="bar"><button id="m5" title="Use M5 cloud"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg></button><span class="pill" id="m5_res"></span></div></div>
+
+<script>
+const $=i=>document.getElementById(i);
+let K=new URLSearchParams(location.search).get('k')||sessionStorage.getItem('k')||'';
+if(location.search){sessionStorage.setItem('k',K);history.replaceState(null,'','/')}
+async function api(p,b){
+  const r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Key':K,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
+  let j={};try{j=await r.json()}catch(e){}
+  if(r.status==401||r.status==403){j.error=j.error||'locked'}
+  return Object.assign({http:r.status},j)
+}
+function res(id,r,okText){const e=$(id);e.className='pill '+(r.ok?'ok':'no');e.textContent=r.ok?(okText||'ok'):(r.error||'failed')}
+function busy(id,on){$(id).disabled=on}
+async function load(){
+  const s=await api('state');
+  if(s.error){document.body.insertAdjacentHTML('beforeend','<p class="pill no">'+s.error+'</p>');return}
+  $('ip').textContent=s.ip;
+  const b=s.brain;$('b_host').value=b.host;$('b_port').value=b.port;$('b_ota').value=b.ota_port;$('b_path').value=b.ota_path;$('b_tok').placeholder=b.token_set?'saved':'';
+  $('v_url').value=s.voice.url;$('v_tok').placeholder=s.voice.token_set?'saved':'';
+  apiView(s.api);$('d_br').value=s.screen.brightness;fill(s);
+}
+function apiView(a){
+  $('a_state').textContent=a.tripped?'off, 3 bad tokens':(a.on?'on':'off');$('a_state').className='pill '+(a.on?'ok':a.tripped?'no':'');
+  $('a_ep').textContent=a.on?'POST http://'+a.addr+'/mcp':'';$('a_tok').textContent=a.on?a.token:'';
+}
+const bodyB=()=>({host:$('b_host').value.trim(),port:+$('b_port').value,ota_port:+$('b_ota').value,ota_path:$('b_path').value.trim(),token:$('b_tok').value.trim()});
+const bodyV=()=>({url:$('v_url').value.trim(),token:$('v_tok').value.trim()});
+async function act(btn,res_id,path,body,okText){busy(btn,1);$(res_id).textContent='…';$(res_id).className='pill';try{res(res_id,await api(path,body),okText)}catch(e){res(res_id,{error:'no answer'})}busy(btn,0)}
+$('b_test').onclick=()=>act('b_test','b_res','brain/test',bodyB(),'reachable');
+$('b_save').onclick=()=>act('b_save','b_res','brain/save',bodyB(),'saved');
+$('v_test').onclick=()=>act('v_test','v_res','voice/test',bodyV(),'handshake ok');
+$('v_save').onclick=()=>act('v_save','v_res','voice/save',bodyV(),'saved');
+$('m5').onclick=()=>act('m5','m5_res','m5',{},'M5 cloud active');
+$('a_sw').onclick=async()=>{const on=$('a_state').textContent!=='on';apiView(await api('api',{on}))};
+let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brightness:+e.target.value}),200)};
+function fill(s){
+  const d=s.device;$('d_vol').value=d.volume;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
+  $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
+  const h=s.behaviour;['standby','lively','dim','night','subs'].forEach(k=>$('h_'+k).checked=h[k]);
+  const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
+}
+function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
+$('n_fixed').onchange=netView;
+$('d_save').onclick=()=>act('d_save','d_res','device',{volume:+$('d_vol').value,tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
+$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.fromEntries(['standby','lively','dim','night','subs'].map(k=>[k,$('h_'+k).checked])),'saved');
+$('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
+load();
+</script></body></html>)HTML";
+
+}  // namespace web_setup
