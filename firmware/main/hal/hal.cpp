@@ -3,6 +3,8 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include "stackchan/events/trace.h"
+#include <mutex>
 #include <stackchan/events/alarm.h>
 #include <stackchan/events/wake.h>
 #include "hal.h"
@@ -194,6 +196,24 @@ namespace stackchan::events {
 
 static Alarm g_alarm;
 static Cooldown g_greet(60000);
+static Trace g_trace;
+static std::mutex g_trace_mx;
+
+void trace(const char* src, const char* detail)
+{
+    const uint32_t ms = GetHAL().millis();
+    {
+        std::lock_guard<std::mutex> lk(g_trace_mx);
+        g_trace.add(ms, src, detail);
+    }
+    mclog::tagInfo("EVT", "{} {}", src, detail);
+}
+
+std::string traceJson()
+{
+    std::lock_guard<std::mutex> lk(g_trace_mx);
+    return g_trace.json();
+}
 
 void startAlarm()
 {
@@ -209,14 +229,16 @@ void stopAlarm()
 
 static void greet()
 {
-    if (!hal_bridge::is_xiaozhi_idle()) return;
-    if (!g_greet.allow(GetHAL().millis())) return;
+    if (!hal_bridge::is_xiaozhi_idle()) { trace("greet", "skip: busy"); return; }
+    if (!g_greet.allow(GetHAL().millis())) { trace("greet", "skip: cooldown"); return; }
+    trace("greet", "wake");
     stackchan::leds::playRainbow();
     hal_bridge::app_wake();  // starts listening; plays the wake-word "wowoop" itself
 }
 
 void onTouch()
 {
+    trace("touch", "head press");
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
         return;
@@ -226,7 +248,7 @@ void onTouch()
         // Mid-conversation: cuts the agent's speech and tells it.
         static Cooldown touchOnce(3000);
         if (touchOnce.allow(GetHAL().millis()))
-            hal_bridge::app_notify_agent("The user just touched you.");
+        { trace("notify", "touched"); hal_bridge::app_notify_agent("The user just touched you."); }
         return;
     }
     greet();
@@ -234,12 +256,13 @@ void onTouch()
 
 void onPet()
 {
+    trace("pet", "swipe or long press");
     static Cooldown once(3000);
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
     {
         stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
         if (!hal_bridge::is_xiaozhi_idle())
-            hal_bridge::app_notify_agent("The user is cuddling and petting you.");
+            { trace("notify", "cuddling"); hal_bridge::app_notify_agent("The user is cuddling and petting you."); }
     }
 }
 
@@ -260,6 +283,7 @@ void requestAttention(bool urgent)
 
 void onHandNear()
 {
+    trace("hand", "near");
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
         return;
@@ -269,7 +293,7 @@ void onHandNear()
         static Cooldown waveOnce(8000);
         if (waveOnce.allow(GetHAL().millis())) {
             stackchan::leds::playCue(stackchan::leds::Cue::Wave);
-            hal_bridge::app_notify_agent("The user just waved at you.");
+            { trace("notify", "waved"); hal_bridge::app_notify_agent("The user just waved at you."); }
         }
         return;
     }

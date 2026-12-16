@@ -56,6 +56,8 @@ static void _head_touch_update_task(void* param)
             if (gesture == HeadPetGesture::None) continue;
             if (events[i] == G::Press) {
                 mclog::tagInfo(_tag, "press l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
+                { char d[48]; snprintf(d, sizeof d, "press l=%d m=%d r=%d", intensity[0], intensity[1], intensity[2]);
+                  stackchan::events::trace("headtouch", d); }
                 stackchan::events::onTouch();
                 stackchan::tracking::requestFaceSearch();
             }

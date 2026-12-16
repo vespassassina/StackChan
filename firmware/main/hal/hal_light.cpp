@@ -84,10 +84,12 @@ void lightTask(void*)
             proxNear.store(prox.isNear());
             if (ev == ProxEvent::Near) {
                 mclog::tagInfo(_tag, "near (ps {})", raw);
+                { char d[32]; snprintf(d, sizeof d, "near ps=%d", (int)raw); stackchan::events::trace("prox", d); }
                 stackchan::events::onHandNear();
                 stackchan::tracking::requestFaceSearch();
             } else if (ev == ProxEvent::Far) {
                 mclog::tagInfo(_tag, "far (ps {})", raw);
+                { char d[32]; snprintf(d, sizeof d, "far ps=%d", (int)raw); stackchan::events::trace("prox", d); }
             }
 
             uint32_t now = GetHAL().millis();

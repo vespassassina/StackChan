@@ -79,6 +79,11 @@ target_include_directories(led_mood_test PRIVATE ../main)
 target_compile_features(led_mood_test PRIVATE cxx_std_17)
 add_test(NAME led_mood_test COMMAND $<TARGET_FILE:led_mood_test>)
 
+add_executable(trace_test trace_test.cpp)
+target_include_directories(trace_test PRIVATE ../main)
+target_compile_features(trace_test PRIVATE cxx_std_17)
+add_test(NAME trace_test COMMAND $<TARGET_FILE:trace_test>)
+
 add_executable(audible_test audible_test.cpp)
 target_include_directories(audible_test PRIVATE ../main)
 target_compile_features(audible_test PRIVATE cxx_std_17)

@@ -176,6 +176,11 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.get_sensors, listen_environment tools");
     mcp_server.AddTool(
+        "self.robot.get_event_log",
+        "What woke or moved the robot lately: last 60 events as JSON [{ms,src,d}], oldest first. Sources: headtouch "
+        "(intensities), touch, pet, prox (hand near/far), greet (wake or skipped), notify, wake (wake word).",
+        PropertyList(), [](const PropertyList&) -> ReturnValue { return stackchan::events::traceJson(); });
+    mcp_server.AddTool(
         "self.robot.get_sensors",
         "Read the sensors as JSON: lux (~100 dim room, 500+ bright), dark, proximity, near (within a few cm), battery, "
         "charging, tilt_deg, face_seen, yaw/pitch in degrees.",

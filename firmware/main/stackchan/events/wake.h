@@ -1,6 +1,10 @@
 // Wake and alarm glue: what touch and hand-wave do. Implemented in hal/hal.cpp.
 #pragma once
+#include <string>
 namespace stackchan::events {
+// Event trace: what fired and why. Ring of the last 60, also logged on serial (tag EVT).
+void trace(const char* src, const char* detail);
+std::string traceJson();
 void onTouch();     // head touched: stop alarm, else white blink + greeting
 void onHandNear();  // hand over the sensor: stop alarm, else greeting
 void onPet();       // stroked or held: dark-pink glow
