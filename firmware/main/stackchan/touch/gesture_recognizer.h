@@ -20,7 +20,7 @@ enum class Gesture : uint8_t {
 };
 
 struct Config {
-    int min_intensity        = 2;    // 1 is a hand hovering above the head, not a touch
+    int min_intensity        = 3;    // 1-2 is a hand hovering or sensor drift, not a touch
     uint32_t min_press_ms    = 100;  // a blip shorter than this is sensor noise, not a touch
     int swipe_threshold      = 40;   // position delta, -100..100 scale
     uint32_t tap_max_ms      = 400;  // longer than this is a hold, not a tap

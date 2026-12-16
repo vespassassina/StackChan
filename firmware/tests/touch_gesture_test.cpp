@@ -50,6 +50,12 @@ int main()
         g.lift(100);
         assert(g.log.empty());
     }
+    {  // a weak single-channel reading (2) that lingers is sensor drift, not a touch (it kept waking the robot)
+        Rig g;
+        for (int i = 0; i < 40; i++) g.feed(2, 0, 0);
+        g.lift(100);
+        assert(g.log.empty());
+    }
     {  // a short blip at full strength (noise spike) is no touch either
         Rig g;
         g.feed(3, 3, 0);
