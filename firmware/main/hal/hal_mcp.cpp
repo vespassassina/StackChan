@@ -7,6 +7,9 @@
 #include <stackchan/leds/led_driver.h>
 #include <stackchan/cards/pomodoro_service.h>
 #include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/tracking/look_at_me.h>
+#include <chrono>
+#include <thread>
 #include <stackchan/modifiers/idle_params.h>
 #include <stackchan/json/json_escape.h>
 #include <stackchan/sensors/light_state.h>
@@ -213,7 +216,8 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.set_emotion, look_at, play_sound, set_auto_dim, get_status tools");
     mcp_server.AddTool("self.robot.set_emotion",
-                       "Set the robot's facial expression. emotion: neutral, happy, angry, sad, doubt or sleepy. "
+                       "Set the robot's facial expression. emotion: neutral, happy, angry, sad, doubt, sleepy, worried, "
+                       "thinking, scared, cool (shades), nerdy (glasses), inquisitive or unsatisfied. "
                        "It stays until changed; set neutral to return to normal.",
                        PropertyList({Property("emotion", kPropertyTypeString, std::string("neutral"))}),
                        [](const PropertyList& properties) -> ReturnValue {
@@ -226,7 +230,14 @@ void Hal::xiaozhi_mcp_init()
                            else if (name == "sad") e = Emotion::Sad;
                            else if (name == "doubt") e = Emotion::Doubt;
                            else if (name == "sleepy") e = Emotion::Sleepy;
-                           else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy\"}");
+                           else if (name == "worried") e = Emotion::Worried;
+                           else if (name == "thinking") e = Emotion::Thinking;
+                           else if (name == "scared") e = Emotion::Scared;
+                           else if (name == "cool") e = Emotion::Cool;
+                           else if (name == "nerdy") e = Emotion::Nerdy;
+                           else if (name == "inquisitive") e = Emotion::Inquisitive;
+                           else if (name == "unsatisfied") e = Emotion::Unsatisfied;
+                           else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy, worried, thinking, scared, cool, nerdy, inquisitive, unsatisfied\"}");
                            LvglLockGuard lock;
                            GetStackChan().avatar().setEmotion(e);
                            return std::string("{\"ok\":true}");
@@ -321,6 +332,29 @@ void Hal::xiaozhi_mcp_init()
                            stackchan::tracking::setFaceTracking(true);
                            stackchan::tracking::requestFaceSearch();
                            return true;
+                       });
+    mcp_server.AddTool("self.robot.look_at_me",
+                       "Find the person and look at them. Use when asked to look at me, find me or face me. Sweeps the "
+                       "room if no face is in view, centres on the face, waits up to 12 s. Returns JSON: found, "
+                       "centered, offset_x, offset_y. Tracking stays on afterwards.",
+                       PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           using namespace stackchan::tracking;
+                           setFaceTracking(true);
+                           requestFaceSearch();
+                           LookAtMe wait;
+                           const auto t0 = std::chrono::steady_clock::now();
+                           for (;;) {
+                               const auto ms = (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                   std::chrono::steady_clock::now() - t0).count();
+                               auto f = faceState();
+                               if (wait.step(f.seen, f.offsetX, f.offsetY, ms) != LookAtMe::Waiting) break;
+                               std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                           }
+                           auto r = wait.result();
+                           char b[128];
+                           snprintf(b, sizeof b, "{\"found\":%s,\"centered\":%s,\"offset_x\":%.2f,\"offset_y\":%.2f}",
+                                    r.found ? "true" : "false", r.centered ? "true" : "false", r.x, r.y);
+                           return std::string(b);
                        });
     mcp_server.AddTool("self.robot.face_state",
                        "Whether the camera currently sees a face. Returns JSON: tracking, seen, searching, and the "

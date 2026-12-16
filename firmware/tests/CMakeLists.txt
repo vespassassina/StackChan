@@ -159,3 +159,8 @@ add_executable(web_setup_core_test web_setup_core_test.cpp)
 target_include_directories(web_setup_core_test PRIVATE ../main)
 target_compile_features(web_setup_core_test PRIVATE cxx_std_17)
 add_test(NAME web_setup_core_test COMMAND $<TARGET_FILE:web_setup_core_test>)
+
+add_executable(look_at_me_test look_at_me_test.cpp)
+target_include_directories(look_at_me_test PRIVATE ../main)
+target_compile_features(look_at_me_test PRIVATE cxx_std_17)
+add_test(NAME look_at_me_test COMMAND $<TARGET_FILE:look_at_me_test>)

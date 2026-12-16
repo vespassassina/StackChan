@@ -338,7 +338,7 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         Mood mood = Mood::Neutral;
         if (strcmp(emotion, "happy") == 0 || strcmp(emotion, "laughing") == 0) mood = Mood::Happy;
         else if (strcmp(emotion, "angry") == 0) mood = Mood::Angry;
-        else if (strcmp(emotion, "sad") == 0 || strcmp(emotion, "crying") == 0) mood = Mood::Sad;
+        else if (strcmp(emotion, "sad") == 0 || strcmp(emotion, "crying") == 0 || strcmp(emotion, "worried") == 0 || strcmp(emotion, "scared") == 0 || strcmp(emotion, "unsatisfied") == 0) mood = Mood::Sad;
         else if (strcmp(emotion, "sleepy") == 0) mood = Mood::Sleepy;
         else if (strcmp(emotion, "confused") == 0 || strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0) mood = Mood::Doubt;
         stackchan::leds::setMood(mood);
@@ -380,6 +380,20 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     } else if (strcmp(emotion, "doubtful") == 0) {
         avatar.setEmotion(Emotion::Doubt);
+    } else if (strcmp(emotion, "worried") == 0) {
+        avatar.setEmotion(Emotion::Worried);
+    } else if (strcmp(emotion, "thinking") == 0) {
+        avatar.setEmotion(Emotion::Thinking);
+    } else if (strcmp(emotion, "scared") == 0) {
+        avatar.setEmotion(Emotion::Scared);
+    } else if (strcmp(emotion, "cool") == 0) {
+        avatar.setEmotion(Emotion::Cool);
+    } else if (strcmp(emotion, "nerdy") == 0) {
+        avatar.setEmotion(Emotion::Nerdy);
+    } else if (strcmp(emotion, "inquisitive") == 0 || strcmp(emotion, "curious") == 0) {
+        avatar.setEmotion(Emotion::Inquisitive);
+    } else if (strcmp(emotion, "unsatisfied") == 0 || strcmp(emotion, "disappointed") == 0) {
+        avatar.setEmotion(Emotion::Unsatisfied);
     } else {
         ESP_LOGW(TAG, "Unknown emotion: %s, using NEUTRAL", emotion);
         avatar.setEmotion(Emotion::Neutral);
