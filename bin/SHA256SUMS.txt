@@ -1,1 +1,1 @@
-02936dea6a517596a9332308a20df79bad90b74b71b372aa3bdad53719bf2eaa  stackchan-v0.4.2-full.bin
+5dbf8b4c50efc665882d1ab5f6f010feacb54e88cabf45042247cb53f60cf84b  stackchan-v0.4.3-full.bin

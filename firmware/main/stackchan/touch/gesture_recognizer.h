@@ -21,6 +21,7 @@ enum class Gesture : uint8_t {
 
 struct Config {
     int min_intensity        = 2;    // 1 is a hand hovering above the head, not a touch
+    uint32_t min_press_ms    = 100;  // a blip shorter than this is sensor noise, not a touch
     int swipe_threshold      = 40;   // position delta, -100..100 scale
     uint32_t tap_max_ms      = 400;  // longer than this is a hold, not a tap
     uint32_t double_gap_ms   = 350;  // max release-to-press gap for a double
@@ -41,6 +42,8 @@ private:
     enum class State : uint8_t { Idle, Touched, Swiping };
     Config _cfg;
     State _state            = State::Idle;
+    bool _candidate         = false;  // touched, not yet long enough to count
+    uint32_t _candidate_ms  = 0;
     int _start_pos          = 0;
     uint32_t _press_ms      = 0;
     bool _long_fired        = false;

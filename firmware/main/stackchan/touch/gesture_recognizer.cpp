@@ -25,10 +25,16 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
 
     switch (_state) {
         case State::Idle:
-            if (touched) {
+            if (!touched) {
+                _candidate = false;
+            } else if (!_candidate) {
+                _candidate    = true;
+                _candidate_ms = now_ms;
+            } else if (now_ms - _candidate_ms >= _cfg.min_press_ms) {
+                _candidate  = false;
                 _state      = State::Touched;
                 _start_pos  = pos;
-                _press_ms   = now_ms;
+                _press_ms   = _candidate_ms;
                 _long_fired = false;
                 // Decide at press time whether this touch can finish a double tap.
                 _second_tap = _have_tap && (now_ms - _last_tap_ms) <= _cfg.double_gap_ms;

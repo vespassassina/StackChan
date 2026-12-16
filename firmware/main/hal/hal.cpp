@@ -190,8 +190,6 @@ static void _update_night_mode()
     }
 }
 
-static uint32_t s_hello_at = 0;  // boot hello is delayed so the audio does not glitch under boot load
-
 namespace stackchan::events {
 
 static Alarm g_alarm;
@@ -319,15 +317,9 @@ static void _stackchan_update_task(void* param)
             view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
             view::create_status_bar(0x81DBBD, 0x134233);
             is_setup_done = true;
-            // Ready: rainbow and a hello.
+            // Ready: rainbow, no spoken hello.
             stackchan::leds::playRainbow();
-            s_hello_at = GetHAL().millis() + 4000;  // let boot load settle: audio glitched under it
         }
-        if (s_hello_at && GetHAL().millis() >= s_hello_at) {
-            s_hello_at = 0;
-            hal_bridge::app_play_sound(OGG_HI);
-        }
-
         view::update_home_indicator();
         view::update_status_bar();
         _update_night_mode();

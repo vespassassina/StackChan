@@ -50,6 +50,15 @@ int main()
         g.lift(100);
         assert(g.log.empty());
     }
+    {  // a short blip at full strength (noise spike) is no touch either
+        Rig g;
+        g.feed(3, 3, 0);
+        g.feed(3, 3, 0);
+        g.lift(200);
+        g.feed(0, 3, 2);
+        g.lift(200);
+        assert(g.log.empty());
+    }
     {  // plain tap
         Rig g;
         g.hold(0, 150);
@@ -62,18 +71,18 @@ int main()
     }
     {  // double tap
         Rig g;
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(150);
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 1);
     }
     {  // two taps too far apart are two taps, not a double
         Rig g;
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(600);
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 0);
@@ -81,7 +90,7 @@ int main()
     {  // three quick taps: one double, the third starts over
         Rig g;
         for (int i = 0; i < 3; i++) {
-            g.hold(0, 100);
+            g.hold(0, 150);
             g.lift(100);
         }
         assert(g.count(Gesture::Tap) == 3);
@@ -138,7 +147,7 @@ int main()
     }
     {  // a swipe between taps breaks the double tap
         Rig g;
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(100);
         g.stroke(+1);
         g.lift(100);
@@ -146,7 +155,7 @@ int main()
     }
     {  // a long hold after a tap is not a double tap
         Rig g;
-        g.hold(0, 100);
+        g.hold(0, 150);
         g.lift(100);
         g.hold(0, 1200);
         g.lift(100);
