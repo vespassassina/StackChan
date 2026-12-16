@@ -470,7 +470,18 @@ void stopServer()
 }
 
 void startTask(void*) { startServer(); vTaskDelete(nullptr); }
-void stopTask(void*) { vTaskDelay(pdMS_TO_TICKS(300)); stopServer(); vTaskDelete(nullptr); }
+void stopTask(void*)
+{
+    vTaskDelay(pdMS_TO_TICKS(300));
+    // A new session may have been opened meanwhile (new key): then the server must stay up. Only a lockout stops it anyway.
+    bool reopened;
+    {
+        std::lock_guard<std::mutex> l(s_mutex);
+        reopened = s_session != nullptr && !s_locked;
+    }
+    if (!reopened) stopServer();
+    vTaskDelete(nullptr);
+}
 void stopLater() { xTaskCreate(stopTask, "web_stop", 3072, nullptr, 3, nullptr); }
 
 }  // namespace

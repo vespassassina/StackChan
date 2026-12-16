@@ -8,6 +8,7 @@
 #include "../utils/random.h"
 #include "gesture.h"
 #include "idle_params.h"
+#include "../sensors/light_state.h"
 #include <smooth_ui_toolkit.hpp>
 // #include <mooncake_log.h>
 #include <hal/hal.h>
@@ -46,6 +47,7 @@ public:
     void _update(Modifiable& stackchan) override
     {
         if (_paused || !stackchan.hasAvatar() || !idleParams().enabled) return;
+        if (stackchan::sensors::inSettings.load()) return;  // no idle moves while the user is in Setup
 
         uint32_t now = GetHAL().millis();
 
