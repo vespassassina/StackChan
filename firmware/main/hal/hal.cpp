@@ -199,6 +199,7 @@ namespace stackchan::events {
 static Alarm g_alarm;
 static Cooldown g_greet(60000);
 static QuietClock g_quiet;
+static uint32_t g_lastInteraction = 0;  // D-067: ends a silent listen even with no-talking mode off
 static Trace g_trace;
 static std::mutex g_trace_mx;
 
@@ -223,7 +224,8 @@ bool quietEnabled() { return g_quiet.enabled(); }
 bool quiet() { return g_quiet.quiet(GetHAL().millis()); }
 void interaction()
 {
-    g_quiet.poke(GetHAL().millis());
+    g_lastInteraction = GetHAL().millis();
+    g_quiet.poke(g_lastInteraction);
     stackchan::tracking::noteActivity();  // wakes the face tracker if it was unloaded
 }
 
@@ -241,10 +243,11 @@ void conversationTick()
         seenSpeech = spoke;
         interaction();  // the user said something
     }
-    if (shouldEndSession(quiet(), hal_bridge::app_listening())) {
+    const uint32_t silentMs = GetHAL().millis() - g_lastInteraction;
+    if (shouldEndListen(quiet(), silentMs, hal_bridge::app_listening())) {
         static Cooldown once(2000);  // the close is asynchronous; don't queue a pile of them
         if (once.allow(GetHAL().millis())) {
-            trace("quiet", "end listening");
+            trace("quiet", quiet() ? "end listening" : "silent listen ended");
             hal_bridge::app_end_listening();
         }
     }

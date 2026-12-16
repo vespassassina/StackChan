@@ -48,6 +48,14 @@ inline bool isEventEcho(const char* stt, const char* notify)
 // A reply in progress is left to finish.
 inline bool shouldEndSession(bool quiet, bool listening) { return quiet && listening; }
 
+// D-067: a silent listen ends after 2 minutes, no-talking mode or not. The local server keeps a
+// silent session open for a day (close_connection_no_voice_time 86400), so the robot never stood by.
+constexpr uint32_t kSilentListenMs = 120000;
+inline bool shouldEndListen(bool quiet, uint32_t sinceInteractionMs, bool listening)
+{
+    return shouldEndSession(quiet || sinceInteractionMs >= kSilentListenMs, listening);
+}
+
 // D-058: what may open a conversation from idle. Only deliberate acts. A single head press
 // (phantom pads) and a hand near the proximity sensor (leaning in) woke the agent unasked.
 enum class WakeSource { WakeWord, DoubleTap, ScreenTap, HeadPress, HandNear };
