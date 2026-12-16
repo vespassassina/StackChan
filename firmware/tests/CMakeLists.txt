@@ -79,6 +79,11 @@ target_include_directories(led_mood_test PRIVATE ../main)
 target_compile_features(led_mood_test PRIVATE cxx_std_17)
 add_test(NAME led_mood_test COMMAND $<TARGET_FILE:led_mood_test>)
 
+add_executable(audible_test audible_test.cpp)
+target_include_directories(audible_test PRIVATE ../main)
+target_compile_features(audible_test PRIVATE cxx_std_17)
+add_test(NAME audible_test COMMAND $<TARGET_FILE:audible_test>)
+
 add_executable(touch_gesture_test
     touch_gesture_test.cpp
     ../main/stackchan/touch/gesture_recognizer.cpp
