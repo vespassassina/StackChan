@@ -321,11 +321,13 @@ void Hal::xiaozhi_mcp_init()
                            char b[256];
                            snprintf(b, sizeof(b),
                                     "{\"wifi\":%d,\"battery\":%d,\"charging\":%s,\"standby\":%s,"
-                                    "\"standby_pace\":%.2f,\"auto_dim\":%s}",
+                                    "\"standby_pace\":%.2f,\"auto_dim\":%s,\"quiet_after_idle\":%s,\"quiet_now\":%s}",
                                     (int)getWifiStatus(), hal_bridge::board_get_battery_level(),
                                     hal_bridge::board_is_battery_charging() ? "true" : "false",
                                     ip.enabled ? "true" : "false", (double)ip.pace,
-                                    stackchan::sensors::autoDimEnabled.load() ? "true" : "false");
+                                    stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
+                                    stackchan::events::quietEnabled() ? "true" : "false",
+                                    stackchan::events::quiet() ? "true" : "false");
                            return std::string(b);
                        });
 

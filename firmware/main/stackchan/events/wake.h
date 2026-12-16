@@ -5,6 +5,11 @@ namespace stackchan::events {
 // Event trace: what fired and why. Ring of the last 60, also logged on serial (tag EVT).
 void trace(const char* src, const char* detail);
 std::string traceJson();
+// No-talking mode: after 2 minutes without interaction (when enabled) sensors stop starting conversations.
+void setQuietEnabled(bool on);
+bool quietEnabled();
+bool quiet();
+void interaction();  // a real interaction happened: leaves quiet mode
 void onTouch();     // head touched: stop alarm, else white blink + greeting
 void onHandNear();  // hand over the sensor: stop alarm, else greeting
 void onPet();       // stroked or held: dark-pink glow

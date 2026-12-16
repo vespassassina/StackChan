@@ -28,5 +28,11 @@ int main()
     auto o = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;0");
     expect(!o.autoDim && o.nightDim, "old 11-field string keeps night dim on");
     expect(decodeBehaviour(encodeBehaviour(Behaviour{})).nightDim, "default night dim on");
+    // The quiet option round-trips; strings from before it existed load with it off.
+    b.quiet = true;
+    expect(decodeBehaviour(encodeBehaviour(b)).quiet, "quiet round trip");
+    expect(!decodeBehaviour(encodeBehaviour(Behaviour{})).quiet, "quiet off by default");
+    auto q12 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;0");
+    expect(!q12.quiet && !q12.nightDim, "12-field string: quiet off");
     std::cout << "ok\n";
 }

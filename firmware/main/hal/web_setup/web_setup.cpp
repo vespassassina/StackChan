@@ -1,4 +1,5 @@
 #include "web_setup.h"
+#include <stackchan/events/wake.h>
 #include "web_setup_page.h"
 #include <cJSON.h>
 #include <errno.h>
@@ -273,6 +274,7 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(bh, "lively", ip.pace > 1.5f);
     cJSON_AddBoolToObject(bh, "dim", stackchan::sensors::autoDimEnabled.load());
     cJSON_AddBoolToObject(bh, "night", stackchan::sensors::nightDimEnabled.load());
+    cJSON_AddBoolToObject(bh, "quiet", stackchan::events::quietEnabled());
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
     return send(req, "200 OK", o);
 }
@@ -393,6 +395,7 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::setIdleParams(ip);
         stackchan::sensors::autoDimEnabled.store(on("dim"));
         stackchan::sensors::nightDimEnabled.store(on("night"));
+        stackchan::events::setQuietEnabled(on("quiet"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
         return okReply(req);

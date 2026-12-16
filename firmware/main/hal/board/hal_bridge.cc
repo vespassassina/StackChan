@@ -5,6 +5,7 @@
  */
 #include "hal_bridge.h"
 #include "stackchan_display.h"
+#include <stackchan/events/wake.h>
 #include <esp_log.h>
 #include <esp_err.h>
 #include <nvs.h>
@@ -56,6 +57,7 @@ void set_touch_point(int num, int x, int y)
 {
     std::lock_guard<std::mutex> lock(_mutex);
     _data.touchPoint.num = num;
+    if (num > 0) stackchan::events::interaction();
     _data.touchPoint.x   = x;
     _data.touchPoint.y   = y;
 }

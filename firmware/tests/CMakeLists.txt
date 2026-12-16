@@ -174,3 +174,8 @@ add_executable(look_at_me_test look_at_me_test.cpp)
 target_include_directories(look_at_me_test PRIVATE ../main)
 target_compile_features(look_at_me_test PRIVATE cxx_std_17)
 add_test(NAME look_at_me_test COMMAND $<TARGET_FILE:look_at_me_test>)
+
+add_executable(quiet_test quiet_test.cpp)
+target_include_directories(quiet_test PRIVATE ../main)
+target_compile_features(quiet_test PRIVATE cxx_std_17)
+add_test(NAME quiet_test COMMAND $<TARGET_FILE:quiet_test>)

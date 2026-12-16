@@ -6,6 +6,8 @@
 #include "workers.h"
 #include <mooncake_log.h>
 #include <hal/hal.h>
+#include <hal/behaviour_store.h>
+#include <stackchan/events/wake.h>
 #include <array>
 #include <vector>
 
@@ -108,9 +110,37 @@ XiaozhiPowerSavingWorker::XiaozhiPowerSavingWorker()
         _switch_charging->addState(LV_STATE_CHECKED);
     }
 
+    _panel_quiet = std::make_unique<Container>(_panel->get());
+    _panel_quiet->setSize(296, 120);
+    _panel_quiet->align(LV_ALIGN_TOP_MID, 0, 328);
+    _panel_quiet->setBgColor(lv_color_hex(0xD2E3FF));
+    _panel_quiet->setBorderWidth(0);
+    _panel_quiet->setRadius(18);
+    _panel_quiet->setPadding(0, 0, 0, 0);
+    _panel_quiet->removeFlag(LV_OBJ_FLAG_SCROLLABLE);
+
+    _label_quiet_title = std::make_unique<Label>(_panel_quiet->get());
+    _label_quiet_title->setText("No talking after 2 min without interaction:");
+    _label_quiet_title->setTextFont(&lv_font_montserrat_16);
+    _label_quiet_title->setTextColor(lv_color_hex(0x26206A));
+    _label_quiet_title->setWidth(260);
+    _label_quiet_title->setTextAlign(LV_TEXT_ALIGN_CENTER);
+    _label_quiet_title->align(LV_ALIGN_TOP_MID, 0, 18);
+
+    _switch_quiet = std::make_unique<Switch>(_panel_quiet->get());
+    _switch_quiet->setSize(64, 36);
+    _switch_quiet->align(LV_ALIGN_TOP_MID, 0, 72);
+    _switch_quiet->setBgColor(lv_color_hex(0xB8D3FD), LV_PART_MAIN);
+    _switch_quiet->setBgColor(lv_color_hex(0x615B9E),
+                              static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
+    _switch_quiet->setBgColor(lv_color_hex(0xFFFFFF), LV_PART_KNOB);
+    if (stackchan::events::quietEnabled()) {
+        _switch_quiet->addState(LV_STATE_CHECKED);
+    }
+
     _btn_confirm = std::make_unique<Button>(_panel->get());
     apply_button_common_style(*_btn_confirm);
-    _btn_confirm->align(LV_ALIGN_TOP_MID, 0, 326);
+    _btn_confirm->align(LV_ALIGN_TOP_MID, 0, 468);
     _btn_confirm->setSize(290, 50);
     _btn_confirm->label().setText("Confirm");
     _btn_confirm->onClick().connect([this]() { _confirm_flag = true; });
@@ -130,6 +160,8 @@ void XiaozhiPowerSavingWorker::update()
         _confirm_flag                     = false;
         _config.allowShutdownWhenCharging = _switch_charging->getValue();
         GetHAL().setXiaozhiConfig(_config);
+        stackchan::events::setQuietEnabled(_switch_quiet->getValue());
+        behaviour_store::save();
         mclog::tagInfo(_tag, "xiaozhi config updated: idleShutdownTimeSeconds={}, allowShutdownWhenCharging={}",
                        _config.idleShutdownTimeSeconds, _config.allowShutdownWhenCharging);
         _is_done = true;

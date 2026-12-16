@@ -428,6 +428,9 @@ private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel_idle_shutdown;
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel_charging;
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel_quiet;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _label_quiet_title;
+    std::unique_ptr<uitk::lvgl_cpp::Switch> _switch_quiet;
     std::unique_ptr<uitk::lvgl_cpp::Label> _label_idle_title;
     std::unique_ptr<uitk::lvgl_cpp::Label> _label_idle_value;
     std::unique_ptr<uitk::lvgl_cpp::Slider> _slider_idle_shutdown;

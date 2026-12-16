@@ -5,6 +5,7 @@
  */
 #include "stackchan/events/trace.h"
 #include <mutex>
+#include <stackchan/events/quiet.h>
 #include <stackchan/events/alarm.h>
 #include <stackchan/events/wake.h>
 #include "hal.h"
@@ -196,6 +197,7 @@ namespace stackchan::events {
 
 static Alarm g_alarm;
 static Cooldown g_greet(60000);
+static QuietClock g_quiet;
 static Trace g_trace;
 static std::mutex g_trace_mx;
 
@@ -214,6 +216,11 @@ std::string traceJson()
     std::lock_guard<std::mutex> lk(g_trace_mx);
     return g_trace.json();
 }
+
+void setQuietEnabled(bool on) { g_quiet.setEnabled(on, GetHAL().millis()); }
+bool quietEnabled() { return g_quiet.enabled(); }
+bool quiet() { return g_quiet.quiet(GetHAL().millis()); }
+void interaction() { g_quiet.poke(GetHAL().millis()); }
 
 void startAlarm()
 {
@@ -239,6 +246,7 @@ static void greet()
 void onTouch()
 {
     trace("touch", "head press");
+    interaction();  // a deliberate touch ends no-talking mode
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
         return;
@@ -271,7 +279,7 @@ void requestAttention(bool urgent)
     static Cooldown once(4000);
     if (!once.allow(GetHAL().millis())) return;
     stackchan::leds::playCue(stackchan::leds::Cue::Interact);
-    hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
+    if (!quiet()) hal_bridge::app_play_sound(OGG_NEW_NOTIFICATION);
     stackchan::tracking::setFaceTracking(true);
     stackchan::tracking::requestFaceSearch();  // turn toward whoever is around
     if (urgent) {
@@ -284,6 +292,7 @@ void requestAttention(bool urgent)
 void onHandNear()
 {
     trace("hand", "near");
+    interaction();  // a wave ends no-talking mode
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
         return;
@@ -328,6 +337,7 @@ static void _stackchan_update_task(void* param)
         GetStackChan().update();
         stackchan::leds::tick();
         stackchan::events::alarmTick();
+        if (!hal_bridge::is_xiaozhi_idle()) stackchan::events::interaction();  // a conversation counts
         stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {
