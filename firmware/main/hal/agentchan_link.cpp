@@ -224,6 +224,23 @@ bool setServer(const std::string& host, int brainPort, int otaPort, const std::s
     return true;
 }
 
+bool saveManual(const std::string& host, int brainPort, int otaPort, const std::string& otaPath, const std::string& token)
+{
+    auto cur = saved();
+    sp::Pairing np = cur ? *cur : sp::Pairing{};
+    np.host    = host;
+    np.port    = brainPort;
+    np.otaPort = otaPort;
+    np.otaPath = sp::normalizePath(otaPath);
+    if (!token.empty()) np.token = token;
+    if (np.label.empty()) np.label = "web setup";
+    if (np.token.empty() || sp::encodePairing(np).empty()) return false;
+    save(np);
+    activate(np, cur.has_value());
+    ESP_LOGI(TAG, "pairing saved from web setup: %s", host.c_str());
+    return true;
+}
+
 void cancel()
 {
     std::lock_guard<std::mutex> l(g_mtx);

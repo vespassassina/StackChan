@@ -154,3 +154,8 @@ add_executable(static_ip_test static_ip_test.cpp)
 target_include_directories(static_ip_test PRIVATE ../main)
 target_compile_features(static_ip_test PRIVATE cxx_std_17)
 add_test(NAME static_ip_test COMMAND $<TARGET_FILE:static_ip_test>)
+
+add_executable(web_setup_core_test web_setup_core_test.cpp)
+target_include_directories(web_setup_core_test PRIVATE ../main)
+target_compile_features(web_setup_core_test PRIVATE cxx_std_17)
+add_test(NAME web_setup_core_test COMMAND $<TARGET_FILE:web_setup_core_test>)

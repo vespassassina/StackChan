@@ -41,18 +41,20 @@ inline bool bearerMatches(std::string_view header, std::string_view token)
     return diff == 0;
 }
 
-// 4 symbols is weak, so wrong guesses lock the endpoint out: 5 misses -> 60 s.
+// 4 symbols is weak, so 3 wrong guesses in a row trip it: the caller switches the API off.
 class Throttle {
 public:
-    static constexpr int kMaxFails        = 5;
+    static constexpr int kMaxFails        = 3;
     static constexpr uint32_t kLockoutMs  = 60000;
 
     bool locked(uint32_t now_ms) const { return _fails >= kMaxFails && (now_ms - _locked_at) < kLockoutMs; }
 
-    void recordFail(uint32_t now_ms)
+    // True when this miss reaches kMaxFails: the API must be disabled.
+    bool recordFail(uint32_t now_ms)
     {
         if (_fails >= kMaxFails && (now_ms - _locked_at) >= kLockoutMs) _fails = 0;
         if (++_fails >= kMaxFails) _locked_at = now_ms;
+        return _fails >= kMaxFails;
     }
 
     void recordOk() { _fails = 0; }

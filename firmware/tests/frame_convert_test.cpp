@@ -1,6 +1,7 @@
 #include <stackchan/tracking/frame_convert.h>
 #include <stackchan/tracking/scan_plan.h>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <vector>
 using namespace stackchan::tracking;
@@ -92,6 +93,23 @@ int main()
         assert(scanPoseAt(2 * kScanHoldMs + 1, p) && p.yaw > 0);
         assert(!scanPoseAt(kScanPoseCount * kScanHoldMs, p));
         assert(!scanPoseAt(-1, p));
+    }
+    // Partial faces: a box cut by the frame edge is pushed outward to where the face centre really is.
+    {
+        auto full = boxOffset(0, 80, 40, 160, 320, 240);              // clipped at left, 40 wide, 80 tall
+        auto fix  = boxOffsetPartial(0, 80, 40, 160, 320, 240);
+        assert(fix.x < full.x - 0.05f);                              // pushed left
+        assert(std::fabs(fix.y - full.y) < 1e-4f);                   // y untouched
+        auto r = boxOffsetPartial(280, 80, 320, 160, 320, 240);
+        assert(r.x > boxOffset(280, 80, 320, 160, 320, 240).x + 0.05f);
+        auto t = boxOffsetPartial(100, 0, 180, 40, 320, 240);        // cut at top
+        assert(t.y < boxOffset(100, 0, 180, 40, 320, 240).y - 0.05f);
+        auto in = boxOffsetPartial(100, 80, 180, 160, 320, 240);     // whole face: same as boxOffset
+        assert(std::fabs(in.x - boxOffset(100, 80, 180, 160, 320, 240).x) < 1e-4f);
+        assert(!boxTouchesEdge(100, 80, 180, 160, 320, 240));
+        assert(boxTouchesEdge(0, 80, 40, 160, 320, 240));
+        assert(boxTouchesEdge(100, 0, 180, 40, 320, 240));
+        assert(boxTouchesEdge(-5, 80, 40, 160, 320, 240));           // detector may report outside
     }
     std::puts("frame_convert_test ok");
     // A frame that is already bright is stretched, not lifted again: the middle stays in the middle.

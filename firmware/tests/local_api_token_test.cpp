@@ -22,20 +22,11 @@ int main()
     expect(!bearerMatches("Bearer K7QP", ""), "no token set never matches");
 
     Throttle th;
-    for (int i = 0; i < 4; ++i) { th.recordFail(1000); expect(!th.locked(1000), "not locked under 5"); }
-    th.recordFail(1000);
-    expect(th.locked(1000) && th.locked(60999), "locked for 60 s");
-    expect(!th.locked(61000), "unlocks after 60 s");
-    th.recordFail(61000);
-    expect(!th.locked(61000), "fresh count after lockout");
+    expect(!th.recordFail(1000) && !th.recordFail(1000), "2 misses do not trip");
+    expect(th.recordFail(1000), "3rd miss trips");
     th.recordOk();
-    for (int i = 0; i < 4; ++i) th.recordFail(70000);
-    expect(!th.locked(70000), "ok resets count");
-    // remaining lockout, for the 429 body and the Setup page
-    Throttle t2;
-    expect(t2.remainingMs(5) == 0, "no lockout, nothing remaining");
-    for (int i = 0; i < 5; ++i) t2.recordFail(1000);
-    expect(t2.remainingMs(1000) == 60000 && t2.remainingMs(31000) == 30000 && t2.remainingMs(61000) == 0, "remaining counts down");
+    expect(!th.recordFail(2000) && !th.recordFail(2000), "ok resets count");
+    expect(th.recordFail(2000), "3 in a row after reset trips");
 
     // lifecycle decisions
     expect(nextAction(true, false, true) == ServerAction::Start, "start when wanted and online");

@@ -49,6 +49,30 @@ FaceOffset boxOffset(int left, int top, int right, int bottom, int width, int he
     return o;
 }
 
+static constexpr int   kEdgeMargin = 2;
+static constexpr float kFaceAspect = 0.9f;  // width / height of a face box
+
+bool boxTouchesEdge(int left, int top, int right, int bottom, int width, int height)
+{
+    return left <= kEdgeMargin || top <= kEdgeMargin || right >= width - kEdgeMargin || bottom >= height - kEdgeMargin;
+}
+
+FaceOffset boxOffsetPartial(int left, int top, int right, int bottom, int width, int height)
+{
+    FaceOffset o;
+    if (width <= 0 || height <= 0) return o;
+    const float w = right - left, h = bottom - top;
+    float cx = (left + right) * 0.5f, cy = (top + bottom) * 0.5f;
+    const bool l = left <= kEdgeMargin, r = right >= width - kEdgeMargin;
+    const bool t = top <= kEdgeMargin, b = bottom >= height - kEdgeMargin;
+    const float wantW = std::max(w, kFaceAspect * h), wantH = std::max(h, w / kFaceAspect);
+    if (l != r) cx = l ? right - wantW * 0.5f : left + wantW * 0.5f;
+    if (t != b) cy = t ? bottom - wantH * 0.5f : top + wantH * 0.5f;
+    o.x = std::clamp((cx - width * 0.5f) / (width * 0.5f), -1.0f, 1.0f);
+    o.y = std::clamp((cy - height * 0.5f) / (height * 0.5f), -1.0f, 1.0f);
+    return o;
+}
+
 void stretchContrast(uint8_t* rgb, int w, int h)
 {
     if (!rgb || w <= 0 || h <= 0) return;
