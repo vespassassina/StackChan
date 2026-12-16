@@ -13,16 +13,23 @@ server.
 > [What is verified](#what-is-verified). Use at your own risk, and never
 > force-turn the servos by hand.
 
+## Prebuilt image
+`bin/stackchan-v0.4.4-full.bin` is the whole flash image (bootloader,
+partitions, app, assets). Flash it at 0x0; see [bin/README.md](bin/README.md).
+
 ## What you get
 
 ### Body and behaviour
 - **Calm head.** Idle moves are small and slow, 12 to 25 s apart. Gestures
   (nod, shake, thinking look, surprise) are about half the stock size and
-  limited to one per 20 s.
+  limited to one per 20 s. Every servo is capped at 35 deg/s. A gesture
+  pauses face tracking, so it always plays.
 - **Standby behaviour** you can tune (lively level, pace) from Setup >
   Behaviour or by tool. Saved across reboots.
 - **Touch gestures** on the three head zones: tap, double tap (toggles chat
-  without the wake word), long press, swipe, double swipe.
+  without the wake word), long press, swipe, double swipe. Phantom touches
+  are filtered: a touch must be firm, last 100 ms, and never counts while the
+  head moves.
 - **Motion reactions.** Pick-up, tilt and shake. Shaking cancels a running
   reminder.
 - **Night mode.** Sleepy face and a dim screen from 21:00 to 07:00.
@@ -33,10 +40,20 @@ server.
 - **Face tracking and search** on the device (esp-dl): a slow search sweep
   at boot, on head touch, on wake word and when something comes close
   (proximity sensor). A face must be seen in agreeing frames before the head
-  follows it.
-- **Conversation feel.** Lip sync to the real audio, a thinking cue, reply
-  gestures, barge-in (talk over the robot to interrupt it, using the device
-  echo cancellation), and touch starts listening.
+  follows it. An option, on by default; the tracker unloads after 60 s idle.
+- **More faces.** Worried, thinking, scared, cool, nerdy, inquisitive,
+  unsatisfied.
+- **Conversation feel.** Lip sync to audible sound only, a thinking cue and
+  reply gestures.
+- **Only deliberate acts start a chat:** the wake word, a double tap on the
+  head or a tap on the screen. A single touch or a wave only lights up.
+- **Barge-in** (option, off by default): talk over the robot to stop it.
+  Device echo cancellation plus a double-talk gate: your voice must beat the
+  robot's own echo by 3 dB. In a loud reply you may need to raise your voice.
+- **Two mic gains,** one while the robot speaks and one otherwise, set in
+  Setup > Audio.
+- **No-talking mode** (option): after a quiet spell the robot stops chiming
+  for attention.
 - **Camera tuning.** GC0308 exposure and contrast written at start, so the
   image is no longer underexposed.
 
@@ -44,8 +61,8 @@ server.
 - **Pomodoro and reminder cards.** OK on the card stops the alarm.
 - **Toast messages** (`show_message`), optional **subtitles** under the avatar
   (off by default).
-- Quiet boot: faster start, no vendor update prompts, hello sound and a short
-  rainbow on the LEDs when ready.
+- Quiet boot: faster start, no vendor update prompts, a short rainbow on the
+  LEDs when ready.
 
 ### LEDs
 - Strictly off when not interacting. Always allowed: low-battery pulse and
@@ -58,19 +75,24 @@ server.
 - `POST http://<robot-ip>:8080/mcp`, JSON-RPC, the same tools the AI agent has.
 - Off by default. Turn it on in Setup > Network API. The robot makes a short
   token and shows it on screen. Send it as `Authorization: Bearer <token>`.
-- Five wrong tokens lock it out for a while (429). Plain HTTP on your LAN
+- Three wrong tokens lock it out for a minute (429). Plain HTTP on your LAN
   only: do not expose it to the internet.
 - Wi-Fi now stays on in the launcher, so the API answers without opening the
   AI agent.
 
+### Web setup
+- Opened from Setup on the robot: behaviour, face tracking, barge-in, quiet
+  time and audio settings in a browser. The key is kept across visits.
+
 ### Robot tools (`self.robot.*`)
-About 25 tools for the AI agent and the Local API: `get_status`,
+About 30 tools for the AI agent and the Local API: `get_status`,
 `get_sensors`, `set_head_angles`, `get_head_angles`, `look_at`,
-`play_gesture`, `set_emotion`, `set_led_color`, `play_sound`,
+`move_head`, `look_at_me`, `play_gesture`, `set_emotion`, `set_led_color`, `play_sound`,
 `request_attention`, `show_message`, `set_subtitles`, `track_face`,
 `search_face`, `face_state`, `listen_environment`, `set_standby_behavior`,
 `set_auto_dim`, `sleep`, `create_reminder`, `get_reminders`,
-`stop_reminder`, `stop_alarm`, `pomodoro`, `get_pomodoro`. Descriptions are
+`stop_reminder`, `stop_alarm`, `pomodoro`, `get_pomodoro`, `get_options`,
+`set_options`, `get_event_log`. Descriptions are
 kept short to save the agent's context.
 
 ### Fixes
@@ -81,7 +103,9 @@ kept short to save the agent's context.
   trimmed (free RAM after wake-word start rose from 8 KB to 21 KB).
 - Wi-Fi power-save floor raised to MIN_MODEM to reduce stalls (effect not yet
   proven).
-- Tracker log noise cut to once per second.
+- Tracker log noise cut to once per second. Debug streams and calibration
+  logs removed (v0.4.4): the idle log is about 8 times shorter.
+- Free internal RAM while active up from about 19 KB to 52 KB.
 - Wi-Fi stays on before the AI agent starts, so the Local API answers from
   the launcher. Closing the agent no longer drops the network.
 - After Change Wi-Fi ends (saved or cancelled) the robot reconnects at once,
@@ -95,9 +119,11 @@ kept short to save the agent's context.
 
 ## What is verified
 - **Host tests** (pure logic: gestures, touch, LEDs, night schedule, sleep
-  memo, behaviour codec, tracking filter): 18 of 18 pass.
+  memo, behaviour codec, tracking filter, servo limits, double-talk gate):
+  30 of 30 pass.
 - **On the robot, over the network:** Local API auth, lockout, tool calls,
-  sleep and wake, standby settings.
+  sleep and wake, standby settings. Barge-in over 10 long replies: no
+  self-interrupts.
 - **Not confirmed by eye or long run:** LED looks, screen dim and sleep, the
   Behaviour page, 2 h Wi-Fi soak, settings persistence across a reboot, face
   lock against ground truth.
