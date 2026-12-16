@@ -1,4 +1,5 @@
 #include "face_tracking_service.h"
+#include <stackchan/sensors/light_state.h>
 #include "face_pid.h"
 #include "detection_filter.h"
 #include "frame_convert.h"
@@ -280,7 +281,7 @@ FaceState faceState()
 bool setFaceTracking(bool enabled)
 {
     if (enabled) {
-        if (!g_enabled) return false;
+        if (!g_enabled || stackchan::sensors::inSettings.load()) return false;  // no scanning while the user is in Setup
         g_lastActive = esp_timer_get_time();
         if (g_run) return true;
         if (g_alive) return false;  // still winding down; idleTick() retries
@@ -316,6 +317,7 @@ void noteActivity()
 void idleTick(bool conversing)
 {
     if (!g_enabled) return;
+    if (stackchan::sensors::inSettings.load()) { g_run = false; return; }
     const int64_t now = esp_timer_get_time();
     if (conversing) g_lastActive = now;
     const bool recent = g_lastActive > 0 && now - g_lastActive < kIdleUnloadUs;  // 0 = never started: boot code owns the first start
