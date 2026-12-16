@@ -44,6 +44,10 @@ int main()
     expect(big.quietSecs == 3600 && big.bargeGapMs == 10000, "timeouts clamp high");
     auto low = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;1;1;-5");
     expect(low.quietSecs == 10 && low.bargeGapMs == 0, "timeouts clamp low");
-    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;9").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;9").bargeIn, "17 fields = foreign, defaults");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;0").faceTracking == false, "17th field: face tracking off");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000").faceTracking, "16 fields: face tracking defaults on");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;9").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;9").bargeIn, "18 fields = foreign, defaults");
+    b.faceTracking = false;
+    expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
     std::cout << "ok\n";
 }

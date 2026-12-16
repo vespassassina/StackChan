@@ -7,6 +7,18 @@ namespace stackchan::tracking {
 bool setFaceTracking(bool enabled);
 bool isFaceTracking();
 
+// The option: when off, setFaceTracking(true) does nothing and the tracker never runs.
+void setFaceTrackingEnabled(bool on);
+bool faceTrackingEnabled();
+
+// Something is happening (touch, wave, wake, a chat). Starts the tracker if the option is on;
+// the tracker unloads itself after kIdleUnloadMs without one.
+void noteActivity();
+// The tracker leaves the head alone for this long (an explicit head command).
+void holdOff(int ms);
+// Call about once a second with whether a conversation is going on.
+void idleTick(bool conversing);
+
 // Ask the tracker to sweep the room for a face (also runs at boot and on wake word).
 void requestFaceSearch();
 

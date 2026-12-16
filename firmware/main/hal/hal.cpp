@@ -221,7 +221,11 @@ std::string traceJson()
 void setQuietEnabled(bool on) { g_quiet.setEnabled(on, GetHAL().millis()); }
 bool quietEnabled() { return g_quiet.enabled(); }
 bool quiet() { return g_quiet.quiet(GetHAL().millis()); }
-void interaction() { g_quiet.poke(GetHAL().millis()); }
+void interaction()
+{
+    g_quiet.poke(GetHAL().millis());
+    stackchan::tracking::noteActivity();  // wakes the face tracker if it was unloaded
+}
 static int g_quietSecs = 120, g_bargeGap = 2000;
 static bool g_bargeIn = false;
 void setQuietSecs(int s)
@@ -359,6 +363,14 @@ static void _stackchan_update_task(void* param)
         stackchan::leds::tick();
         stackchan::events::alarmTick();
         if (!hal_bridge::is_xiaozhi_idle()) stackchan::events::interaction();  // a conversation counts
+        {
+            static uint32_t lastIdleTick = 0;
+            const uint32_t nowMs = GetHAL().millis();
+            if (nowMs - lastIdleTick >= 1000) {
+                lastIdleTick = nowMs;
+                stackchan::tracking::idleTick(!hal_bridge::is_xiaozhi_idle());
+            }
+        }
         stackchan::cards::pomodoroTick();
 
         if (!hal_bridge::is_xiaozhi_ready()) {

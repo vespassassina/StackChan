@@ -22,21 +22,23 @@
 #include "hal.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
+#include <algorithm>
 #include <mcp_server.h>
 #include <stackchan/stackchan.h>
 #include <apps/common/common.h>
 
 static std::string optionsJson()
 {
-    char b[256];
+    char b[320];
     snprintf(b, sizeof b,
              "{\"quiet\":%s,\"quiet_seconds\":%d,\"quiet_now\":%s,\"barge_in\":%s,\"barge_gap_ms\":%d,"
-             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s}",
+             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s}",
              stackchan::events::quietEnabled() ? "true" : "false", stackchan::events::quietSecs(),
              stackchan::events::quiet() ? "true" : "false", stackchan::events::bargeIn() ? "true" : "false",
              stackchan::events::bargeGapMs(), stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
              stackchan::sensors::nightDimEnabled.load() ? "true" : "false",
-             hal_bridge::subtitles_enabled() ? "true" : "false");
+             hal_bridge::subtitles_enabled() ? "true" : "false",
+             stackchan::tracking::faceTrackingEnabled() ? "true" : "false");
     return b;
 }
 
@@ -88,6 +90,7 @@ void Hal::xiaozhi_mcp_init()
 
                            mclog::tagInfo(_tag, "motion set_angles: yaw: {}, pitch: {}, speed: {}", yaw, pitch, speed);
 
+                           stackchan::tracking::holdOff(8000);
                            LvglLockGuard lock;
 
                            auto& motion = GetStackChan().motion();
@@ -98,6 +101,36 @@ void Hal::xiaozhi_mcp_init()
                                motion.yawServo().moveWithSpeed(yaw * 10, speed);
                            }
 
+                           return true;
+                       });
+
+    mclog::tagInfo(_tag, "add robot.move_head tool");
+    mcp_server.AddTool("self.robot.move_head",
+                       "Turn the head one step. direction: left, right, up, down or center (left/right are the robot's "
+                       "own left/right as seen by you facing it, up/down tilt). amount: degrees, default 30. "
+                       "Use it to look around, look at something or follow a request like 'look left'. "
+                       "The face tracker pauses for 8 s so it does not pull the head back.",
+                       PropertyList({Property("direction", kPropertyTypeString, std::string("center")),
+                                     Property("amount", kPropertyTypeInteger, 30, 5, 90)}),
+                       [this](const PropertyList& properties) -> ReturnValue {
+                           auto dir   = properties["direction"].value<std::string>();
+                           int amount = properties["amount"].value<int>();
+                           stackchan::tracking::holdOff(8000);
+                           LvglLockGuard lock;
+                           auto& motion = GetStackChan().motion();
+                           int yaw      = motion.yawServo().getCurrentAngle();
+                           int pitch    = motion.pitchServo().getCurrentAngle();
+                           if (dir == "left")       yaw -= amount * 10;
+                           else if (dir == "right") yaw += amount * 10;
+                           else if (dir == "up")    pitch += amount * 10;
+                           else if (dir == "down")  pitch -= amount * 10;
+                           else if (dir == "center") { yaw = 0; pitch = 300; }
+                           else return false;
+                           yaw   = std::clamp(yaw, -1280, 1280);
+                           pitch = std::clamp(pitch, 0, 900);
+                           mclog::tagInfo(_tag, "move_head {} {} -> {},{}", dir, amount, yaw, pitch);
+                           motion.yawServo().moveWithSpeed(yaw, 300);
+                           motion.pitchServo().moveWithSpeed(pitch, 300);
                            return true;
                        });
 
@@ -187,7 +220,7 @@ void Hal::xiaozhi_mcp_init()
     mcp_server.AddTool(
         "self.robot.set_options",
         "Change options; only the arguments you pass change; returns the options as JSON. "
-        "quiet, barge_in, auto_dim, night_dim, subtitles: \"true\" or \"false\", empty keeps. "
+        "quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking (camera + face following; off frees RAM): \"true\" or \"false\", empty keeps. "
         "quiet_seconds 10..3600 (idle time before no-talking mode), barge_gap_ms 0..10000 (barge-in deaf time after a "
         "reply starts), -1 keeps. Barge-in has no echo cancel: use it in a quiet room.",
         PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
@@ -196,7 +229,8 @@ void Hal::xiaozhi_mcp_init()
                       Property("barge_gap_ms", kPropertyTypeInteger, -1, -1, 10000),
                       Property("auto_dim", kPropertyTypeString, std::string("")),
                       Property("night_dim", kPropertyTypeString, std::string("")),
-                      Property("subtitles", kPropertyTypeString, std::string(""))}),
+                      Property("subtitles", kPropertyTypeString, std::string("")),
+                      Property("face_tracking", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& pr) -> ReturnValue {
             auto flag = [&](const char* k, auto&& apply) {
                 auto v = pr[k].template value<std::string>();
@@ -209,6 +243,7 @@ void Hal::xiaozhi_mcp_init()
             flag("auto_dim", [](bool on) { stackchan::sensors::autoDimEnabled.store(on); });
             flag("night_dim", [](bool on) { stackchan::sensors::nightDimEnabled.store(on); });
             flag("subtitles", [](bool on) { hal_bridge::set_subtitles(on); });
+            flag("face_tracking", [](bool on) { stackchan::tracking::setFaceTrackingEnabled(on); });
             int qs = pr["quiet_seconds"].value<int>();
             if (qs >= 0) setQuietSecs(qs);
             int bg = pr["barge_gap_ms"].value<int>();

@@ -23,6 +23,10 @@ namespace stackchan::tracking {
 static const char* TAG = "face_track";
 static std::atomic<bool> g_run{false};
 static std::atomic<bool> g_alive{false};
+static std::atomic<int64_t> g_holdUntil{0};
+static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
+static std::atomic<int64_t> g_lastActive{0};   // esp_timer us of the last interaction
+constexpr int64_t kIdleUnloadUs = 60LL * 1000000LL;
 static std::atomic<bool> g_search{false};
 static std::atomic<bool> g_seen{false};
 static std::atomic<bool> g_searching{false};
@@ -91,6 +95,9 @@ static void task(void*)
         bool wasSeen        = false;
         int64_t lastSeenAt  = 0, lastFlashAt = -10000000;
         bool modifyLocked   = false;
+        // Full scan: the nearest face seen on the sweep (largest box) is where the head ends up.
+        float bestSize = 0;
+        int bestYaw = 0, bestPitch = 0;
 
         while (g_run) {
             vTaskDelay(pdMS_TO_TICKS(kPeriodMs));
@@ -182,6 +189,16 @@ static void task(void*)
                 // Already on a face: stay on it (an interaction must not scan away from the user).
                 searching   = !seen;
                 searchStart = now;
+                bestSize    = 0;
+            }
+            if (searching && det.present) {
+                bool sweepNow = false;
+                ScanPose sp;
+                if (scanPoseAt((int)((now - searchStart) / 1000), sp, &sweepNow) && sweepNow && det.size > bestSize) {
+                    bestSize  = det.size;  // the nearest person fills the most of the frame
+                    bestYaw   = GetStackChan().motion().getCurrentYawAngle() + (int)(det.x * 250);
+                    bestPitch = GetStackChan().motion().getCurrentPitchAngle();
+                }
             }
             g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
             wasListening = listening;
@@ -192,8 +209,7 @@ static void task(void*)
                 ESP_LOGI(TAG, "face found");
             }
             wasSeen = seen;
-            if (seen) searching = false;
-            stackchan::leds::setSearching(searching && !seen);
+            stackchan::leds::setSearching(searching);
             // Idle motion would pull the head away from the face or the scan.
             // Hold the head still for a while after the face drops out, and for the whole
             // interaction: no idle drift away from the user.
@@ -208,14 +224,23 @@ static void task(void*)
                     modifyLocked = false;
                 }
             }
-            if (!seen && !coast && searching) {
+            if (now < g_holdUntil.load()) {
+                // the LLM asked for a head pose: leave it alone
+            } else if (searching) {
                 ScanPose p;
-                if (scanPoseAt((int)((now - searchStart) / 1000), p))
+                if (scanPoseAt((int)((now - searchStart) / 1000), p)) {
                     GetStackChan().motion().moveWithSpeed(p.yaw, p.pitch, kScanSpeed);
-                else
+                } else {
                     searching = false;
-            }
-            if (seen || coast) {
+                    if (bestSize > 0) {  // turn to the nearest face; the tracker locks on from here
+                        GetStackChan().motion().moveWithSpeed(std::clamp(bestYaw, kYawMin, kYawMax),
+                                                              std::clamp(bestPitch, kPitchMin, kPitchMax), kSpeed);
+                        ESP_LOGI(TAG, "scan done: nearest face size=%.2f at yaw %d", bestSize, bestYaw);
+                    } else {
+                        ESP_LOGI(TAG, "scan done: no face");
+                    }
+                }
+            } else if (seen || coast) {
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
@@ -255,7 +280,10 @@ FaceState faceState()
 bool setFaceTracking(bool enabled)
 {
     if (enabled) {
-        if (g_run || g_alive) return true;
+        if (!g_enabled) return false;
+        g_lastActive = esp_timer_get_time();
+        if (g_run) return true;
+        if (g_alive) return false;  // still winding down; idleTick() retries
         g_run = true;
         // Stack in PSRAM: internal RAM is nearly full once the wake word runs.
         if (xTaskCreatePinnedToCoreWithCaps(task, "face_track", 16384, nullptr, 1, nullptr, 1,
@@ -270,6 +298,33 @@ bool setFaceTracking(bool enabled)
 }
 
 bool isFaceTracking() { return g_run; }
+
+void setFaceTrackingEnabled(bool on)
+{
+    g_enabled = on;
+    if (!on) g_run = false;  // turning on needs no start: the next activity does it (the robot may still be booting)
+}
+bool faceTrackingEnabled() { return g_enabled; }
+
+void holdOff(int ms) { g_holdUntil = esp_timer_get_time() + (int64_t)ms * 1000; noteActivity(); }
+
+void noteActivity()
+{
+    if (g_enabled) setFaceTracking(true);
+}
+
+void idleTick(bool conversing)
+{
+    if (!g_enabled) return;
+    const int64_t now = esp_timer_get_time();
+    if (conversing) g_lastActive = now;
+    const bool recent = g_lastActive > 0 && now - g_lastActive < kIdleUnloadUs;  // 0 = never started: boot code owns the first start
+    if (recent && !g_run) setFaceTracking(true);  // retry after a wind-down
+    else if (!recent && g_run) {
+        ESP_LOGI(TAG, "idle for 60 s: unloading the face tracker");
+        g_run = false;
+    }
+}
 
 void requestFaceSearch() { g_search = true; }
 

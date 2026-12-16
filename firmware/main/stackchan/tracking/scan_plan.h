@@ -10,20 +10,33 @@ struct ScanPose {
     int pitch;
 };
 
-constexpr ScanPose kScanPoses[] = {
-    {0, 450}, {-600, 450}, {600, 450}, {600, 300}, {-600, 300}, {0, 450},
-};
-constexpr int kScanPoseCount = sizeof(kScanPoses) / sizeof(kScanPoses[0]);
-constexpr int kScanHoldMs    = 2000;  // slow, still head: the detector needs a sharp frame
-constexpr int kScanSpeed     = 100;   // servo speed while searching (tracking uses 300)
+// Two full passes, left to right: first at eye height, then lower. Each pass: swing to the
+// left stop, then sweep to the right stop at a steady rate. The tracker notes every face seen
+// on the sweep and, at the end, turns to the nearest (largest) one.
+constexpr int kScanLeft      = -600;
+constexpr int kScanRight     = 600;
+constexpr int kScanPitches[] = {450, 300};
+constexpr int kScanPasses    = sizeof(kScanPitches) / sizeof(kScanPitches[0]);
+constexpr int kScanRepoMs    = 800;   // swing back to the left stop
+constexpr int kScanSweepMs   = 3500;  // the left to right sweep (about 34 deg/s)
+constexpr int kScanPassMs    = kScanRepoMs + kScanSweepMs;
+constexpr int kScanSpeed     = 400;   // servo speed while scanning (tracking uses 300)
 
-// Returns false once the sweep is over.
-inline bool scanPoseAt(int elapsedMs, ScanPose& out)
+// Returns false once the scan is over. sweeping: faces count only while the head moves left to right.
+inline bool scanPoseAt(int elapsedMs, ScanPose& out, bool* sweeping = nullptr)
 {
     if (elapsedMs < 0) return false;
-    const int i = elapsedMs / kScanHoldMs;
-    if (i >= kScanPoseCount) return false;
-    out = kScanPoses[i];
+    const int pass = elapsedMs / kScanPassMs;
+    if (pass >= kScanPasses) return false;
+    const int t = elapsedMs % kScanPassMs;
+    out.pitch   = kScanPitches[pass];
+    if (t < kScanRepoMs) {
+        out.yaw = kScanLeft;
+        if (sweeping) *sweeping = false;
+    } else {
+        out.yaw = kScanLeft + (kScanRight - kScanLeft) * (t - kScanRepoMs) / kScanSweepMs;
+        if (sweeping) *sweeping = true;
+    }
     return true;
 }
 

@@ -88,10 +88,14 @@ int main()
     // scan plan: starts centred, visits both sides, ends
     {
         ScanPose p;
-        assert(scanPoseAt(0, p) && p.yaw == 0);
-        assert(scanPoseAt(kScanHoldMs + 1, p) && p.yaw < 0);
-        assert(scanPoseAt(2 * kScanHoldMs + 1, p) && p.yaw > 0);
-        assert(!scanPoseAt(kScanPoseCount * kScanHoldMs, p));
+        bool sw = true;
+        assert(scanPoseAt(0, p, &sw) && p.yaw == kScanLeft && !sw);          // swing to the left stop first
+        assert(scanPoseAt(kScanRepoMs + 1, p, &sw) && sw && p.yaw < kScanLeft + 10);
+        assert(scanPoseAt(kScanRepoMs + kScanSweepMs / 2, p, &sw) && sw && p.yaw > -50 && p.yaw < 50);  // mid sweep: centre
+        int prev = -9999;                                                    // the sweep only ever goes right
+        for (int t = kScanRepoMs; t < kScanPassMs; t += 50) { assert(scanPoseAt(t, p) && p.yaw >= prev); prev = p.yaw; }
+        assert(scanPoseAt(kScanPassMs + 1, p, &sw) && p.pitch == kScanPitches[1] && !sw);  // second pass, lower
+        assert(!scanPoseAt(kScanPasses * kScanPassMs, p));
         assert(!scanPoseAt(-1, p));
     }
     // Partial faces: a box cut by the frame edge is pushed outward to where the face centre really is.

@@ -13,6 +13,7 @@
 #include <freertos/task.h>
 #include <hal/agentchan_link.h>
 #include <hal/hal.h>
+#include <stackchan/tracking/face_tracking_service.h>
 #include <hal/local_api/local_api.h>
 #include <hal/behaviour_store.h>
 #include <hal/board/hal_bridge.h>
@@ -279,6 +280,7 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(bh, "barge", stackchan::events::bargeIn());
     cJSON_AddNumberToObject(bh, "barge_gap", stackchan::events::bargeGapMs());
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
+    cJSON_AddBoolToObject(bh, "face", stackchan::tracking::faceTrackingEnabled());
     return send(req, "200 OK", o);
 }
 
@@ -406,6 +408,7 @@ esp_err_t postHandler(httpd_req_t* req)
             stackchan::events::setBargeGapMs(getInt(j.get(), "barge_gap"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
+        stackchan::tracking::setFaceTrackingEnabled(on("face"));
         return okReply(req);
     }
     if (path == "/api/m5") {
