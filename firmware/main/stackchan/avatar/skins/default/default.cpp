@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "default.h"
+#include "../../decorators/decorators.h"
 
 using namespace uitk::lvgl_cpp;
 using namespace stackchan::avatar;
@@ -31,4 +32,19 @@ Container* DefaultAvatar::getPanel() const
         return _pannel.get();
     }
     return NULL;
+}
+
+std::unique_ptr<Decorator> DefaultAvatar::makeExtras(const Emotion& emotion)
+{
+    switch (emotion) {
+        case Emotion::Worried:
+        case Emotion::Scared:
+            return std::make_unique<SweatDecorator>(lv_screen_active());
+        case Emotion::Nerdy:
+            return std::make_unique<GlassesDecorator>(lv_screen_active(), false);
+        case Emotion::Cool:
+            return std::make_unique<GlassesDecorator>(lv_screen_active(), true);
+        default:
+            return nullptr;
+    }
 }

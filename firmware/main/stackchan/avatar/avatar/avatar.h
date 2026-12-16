@@ -47,6 +47,15 @@ public:
     {
         _emotion = emotion;
 
+        // Face extras (glasses, sweat) follow the emotion; swap them first.
+        if (_extras_id >= 0) {
+            _decorator_pool.destroy(_extras_id);
+            _extras_id = -1;
+        }
+        if (auto extras = makeExtras(emotion)) {
+            _extras_id = _decorator_pool.create(std::move(extras));
+        }
+
         _key_elements.forEach([&emotion](Element* element) {
             // Set for all elements
             element->setEmotion(emotion);
@@ -124,10 +133,18 @@ public:
     void clearDecorators()
     {
         _decorator_pool.clear();
+        _extras_id = -1;
     }
 
 protected:
     Avatar() = default;
+
+    /** Decorator that belongs to an emotion, or null. Skins override. */
+    virtual std::unique_ptr<Decorator> makeExtras(const Emotion&)
+    {
+        return nullptr;
+    }
+    int _extras_id = -1;
 
     Emotion _emotion = Emotion::Neutral;
     KeyElements_t _key_elements;

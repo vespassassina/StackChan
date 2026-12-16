@@ -90,12 +90,14 @@ void DefaultEyes::setEmotion(const Emotion& emotion)
         return;
     }
 
-    auto apply_style = [this](int weight, int rotation) {
-        setWeight(weight);
+    // Left and right eye can differ (a raised brow); the right eye mirrors the rotation.
+    auto apply_style = [this](int weight, int rotation, int weight_right = -1, int rotation_right = 0) {
+        const bool own = _is_left_eye || weight_right < 0;
+        setWeight(own ? weight : weight_right);
         if (_is_left_eye) {
             setRotation(rotation);
         } else {
-            setRotation(-rotation);
+            setRotation(weight_right < 0 ? -rotation : rotation_right);
         }
     };
 
@@ -117,6 +119,27 @@ void DefaultEyes::setEmotion(const Emotion& emotion)
             break;
         case Emotion::Sleepy:
             apply_style(35, -50);
+            break;
+        case Emotion::Worried:  // steep sad brows, wide open
+            apply_style(82, -700);
+            break;
+        case Emotion::Thinking:  // slight squint, one brow tilted
+            apply_style(88, 200, 80, 0);
+            break;
+        case Emotion::Scared:  // eyes fully open
+            apply_style(100, 0);
+            break;
+        case Emotion::Cool:  // half lid, flat
+            apply_style(55, 0);
+            break;
+        case Emotion::Nerdy:  // wide, behind glasses
+            apply_style(100, 0);
+            break;
+        case Emotion::Inquisitive:  // one brow up, one down
+            apply_style(100, 0, 62, -250);
+            break;
+        case Emotion::Unsatisfied:  // heavy lid, drooping outer corners
+            apply_style(58, 300);
             break;
         default:
             break;

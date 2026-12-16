@@ -14,6 +14,13 @@ enum class Emotion {
     Sad,
     Doubt,
     Sleepy,
+    Worried,
+    Thinking,
+    Scared,
+    Cool,
+    Nerdy,
+    Inquisitive,
+    Unsatisfied,
 };
 
 }  // namespace stackchan::avatar

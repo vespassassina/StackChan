@@ -187,4 +187,21 @@ private:
     int _animation_index = 0;
 };
 
+/**
+ * @brief Round glasses (nerdy) or solid shades (cool) over the eyes.
+ */
+class GlassesDecorator : public Decorator {
+public:
+    GlassesDecorator(lv_obj_t* parent, bool shades);
+    ~GlassesDecorator();
+
+    void _update() override;
+    void setVisible(bool visible) override;
+
+private:
+    std::unique_ptr<uitk::lvgl_cpp::Container> _left;
+    std::unique_ptr<uitk::lvgl_cpp::Container> _right;
+    std::unique_ptr<uitk::lvgl_cpp::Container> _bridge;
+};
+
 }  // namespace stackchan::avatar
