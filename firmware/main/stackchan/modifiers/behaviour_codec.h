@@ -1,9 +1,12 @@
-// Saves the standby tuning and auto-dim as one short string in NVS. Pure, so the host tests cover it.
-// Format: "1;<enabled>;<pace*100>;<look>;<drift>;<glance>;<home>;<lookAround>;<gesture>;<face>;<autoDim>[;<nightDim>[;<quiet>]]"
+// Saves the standby tuning, auto-dim, quiet and barge-in options as one short string in NVS. Pure, so the host tests cover it.
+// Format: "1;<enabled>;<pace*100>;<look>;<drift>;<glance>;<home>;<lookAround>;<gesture>;<face>;<autoDim>
+//          [;<nightDim>[;<quiet>[;<quietSecs>[;<bargeIn>[;<bargeGapMs>]]]]]"  (later fields are optional: older strings load)
 #pragma once
 #include "idle_params.h"
 #include <cstdio>
+#include <cstdlib>
 #include <string>
+#include <vector>
 
 namespace stackchan {
 
@@ -11,50 +14,59 @@ struct Behaviour {
     IdleParams idle;
     bool autoDim = true;
     bool nightDim = true;  // dim the screen between 21:00 and 07:00
-    bool quiet = false;    // no-talking mode after 2 minutes without interaction
+    bool quiet = false;    // no-talking mode after a spell without interaction
+    int quietSecs = 120;   // that spell: 10 s to 1 h
+    bool bargeIn = false;  // the user may talk over the robot (needs a quiet room or headphones: no echo cancel)
+    int bargeGapMs = 2000; // barge-in stays deaf this long after the robot starts to speak: 0 to 10 s
 };
+
+constexpr int kQuietSecsMin = 10, kQuietSecsMax = 3600, kBargeGapMax = 10000;
+
+inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 inline std::string encodeBehaviour(const Behaviour& b)
 {
-    char s[120];
-    snprintf(s, sizeof s, "1;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d", b.idle.enabled ? 1 : 0, (int)(b.idle.pace * 100.0f + 0.5f),
-             b.idle.look, b.idle.drift, b.idle.glance, b.idle.home, b.idle.lookAround, b.idle.gesture, b.idle.face,
-             b.autoDim ? 1 : 0, b.nightDim ? 1 : 0, b.quiet ? 1 : 0);
+    char s[160];
+    snprintf(s, sizeof s, "1;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d", b.idle.enabled ? 1 : 0,
+             (int)(b.idle.pace * 100.0f + 0.5f), b.idle.look, b.idle.drift, b.idle.glance, b.idle.home,
+             b.idle.lookAround, b.idle.gesture, b.idle.face, b.autoDim ? 1 : 0, b.nightDim ? 1 : 0, b.quiet ? 1 : 0,
+             b.quietSecs, b.bargeIn ? 1 : 0, b.bargeGapMs);
     return s;
 }
 
 // A bad or foreign string gives the defaults, never a half-read mix.
 inline Behaviour decodeBehaviour(const std::string& s)
 {
-    int v, en, pace, l, d, g, h, la, ge, f, ad, nd = 1, qu = 0;
-    char tail;
-    int n = sscanf(s.c_str(), "%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d%c", &v, &en, &pace, &l, &d, &g, &h, &la, &ge, &f,
-                   &ad, &nd, &qu, &tail);
-    if (n != 13) {  // older forms: without the quiet option, then also without the night option
-        qu = 0;
-        n  = sscanf(s.c_str(), "%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d%c", &v, &en, &pace, &l, &d, &g, &h, &la, &ge, &f,
-                    &ad, &nd, &tail);
-        if (n != 12) {
-            nd = 1;
-            if (sscanf(s.c_str(), "%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d%c", &v, &en, &pace, &l, &d, &g, &h, &la, &ge, &f,
-                       &ad, &tail) != 11)
-                return Behaviour{};
-        }
+    std::vector<int> f;
+    size_t pos = 0;
+    while (pos <= s.size()) {
+        size_t end = s.find(';', pos);
+        if (end == std::string::npos) end = s.size();
+        std::string t = s.substr(pos, end - pos);
+        char* e       = nullptr;
+        long v        = strtol(t.c_str(), &e, 10);
+        if (t.empty() || *e != '\0') return Behaviour{};
+        f.push_back((int)v);
+        pos = end + 1;
     }
-    if (v != 1) return Behaviour{};
+    if (f.size() < 11 || f.size() > 16 || f[0] != 1) return Behaviour{};
+    auto at = [&](size_t i, int dflt) { return i < f.size() ? f[i] : dflt; };
     Behaviour b;
-    b.idle.enabled    = en != 0;
-    b.idle.pace       = clampPace(pace / 100.0f);
-    b.idle.look       = clampWeight(l);
-    b.idle.drift      = clampWeight(d);
-    b.idle.glance     = clampWeight(g);
-    b.idle.home       = clampWeight(h);
-    b.idle.lookAround = clampWeight(la);
-    b.idle.gesture    = clampWeight(ge);
-    b.idle.face       = clampWeight(f);
-    b.autoDim         = ad != 0;
-    b.nightDim        = nd != 0;
-    b.quiet           = qu != 0;
+    b.idle.enabled    = f[1] != 0;
+    b.idle.pace       = clampPace(f[2] / 100.0f);
+    b.idle.look       = clampWeight(f[3]);
+    b.idle.drift      = clampWeight(f[4]);
+    b.idle.glance     = clampWeight(f[5]);
+    b.idle.home       = clampWeight(f[6]);
+    b.idle.lookAround = clampWeight(f[7]);
+    b.idle.gesture    = clampWeight(f[8]);
+    b.idle.face       = clampWeight(f[9]);
+    b.autoDim         = f[10] != 0;
+    b.nightDim        = at(11, 1) != 0;
+    b.quiet           = at(12, 0) != 0;
+    b.quietSecs       = clampInt(at(13, 120), kQuietSecsMin, kQuietSecsMax);
+    b.bargeIn         = at(14, 0) != 0;
+    b.bargeGapMs      = clampInt(at(15, 2000), 0, kBargeGapMax);
     return b;
 }
 

@@ -9,6 +9,13 @@ std::string traceJson();
 void setQuietEnabled(bool on);
 bool quietEnabled();
 bool quiet();
+void setQuietSecs(int s);  // idle spell before quiet mode: 10 to 3600 s
+int quietSecs();
+// Barge-in: the user may talk over the robot. The gap keeps it deaf for the first ms of each reply.
+void setBargeIn(bool on);
+bool bargeIn();
+void setBargeGapMs(int ms);  // 0 to 10000
+int bargeGapMs();
 void interaction();  // a real interaction happened: leaves quiet mode
 void onTouch();     // head touched: stop alarm, else white blink + greeting
 void onHandNear();  // hand over the sensor: stop alarm, else greeting

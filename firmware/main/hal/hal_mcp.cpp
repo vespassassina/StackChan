@@ -26,6 +26,21 @@
 #include <stackchan/stackchan.h>
 #include <apps/common/common.h>
 
+static std::string optionsJson()
+{
+    char b[256];
+    snprintf(b, sizeof b,
+             "{\"quiet\":%s,\"quiet_seconds\":%d,\"quiet_now\":%s,\"barge_in\":%s,\"barge_gap_ms\":%d,"
+             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s}",
+             stackchan::events::quietEnabled() ? "true" : "false", stackchan::events::quietSecs(),
+             stackchan::events::quiet() ? "true" : "false", stackchan::events::bargeIn() ? "true" : "false",
+             stackchan::events::bargeGapMs(), stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
+             stackchan::sensors::nightDimEnabled.load() ? "true" : "false",
+             hal_bridge::subtitles_enabled() ? "true" : "false");
+    return b;
+}
+
+
 using namespace stackchan;
 
 static const std::string_view _tag = "HAL-MCP";
@@ -161,6 +176,45 @@ void Hal::xiaozhi_mcp_init()
                      p.enabled ? "true" : "false", p.pace, p.look, p.drift, p.glance, p.home, p.lookAround, p.gesture,
                      p.face);
             return std::string(b);
+        });
+
+    // Settings that are on/off or a time. Same ones the web page and the Setup app change.
+    mcp_server.AddTool("self.robot.get_options",
+                       "The robot's options as JSON: quiet (no talking after quiet_seconds without interaction), "
+                       "quiet_now, barge_in (user may talk over the robot), barge_gap_ms (deaf time after a reply "
+                       "starts), auto_dim, night_dim, subtitles.",
+                       std::vector<Property>{}, [](const PropertyList&) -> ReturnValue { return optionsJson(); });
+    mcp_server.AddTool(
+        "self.robot.set_options",
+        "Change options; only the arguments you pass change; returns the options as JSON. "
+        "quiet, barge_in, auto_dim, night_dim, subtitles: \"true\" or \"false\", empty keeps. "
+        "quiet_seconds 10..3600 (idle time before no-talking mode), barge_gap_ms 0..10000 (barge-in deaf time after a "
+        "reply starts), -1 keeps. Barge-in has no echo cancel: use it in a quiet room.",
+        PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
+                      Property("quiet_seconds", kPropertyTypeInteger, -1, -1, 3600),
+                      Property("barge_in", kPropertyTypeString, std::string("")),
+                      Property("barge_gap_ms", kPropertyTypeInteger, -1, -1, 10000),
+                      Property("auto_dim", kPropertyTypeString, std::string("")),
+                      Property("night_dim", kPropertyTypeString, std::string("")),
+                      Property("subtitles", kPropertyTypeString, std::string(""))}),
+        [](const PropertyList& pr) -> ReturnValue {
+            auto flag = [&](const char* k, auto&& apply) {
+                auto v = pr[k].template value<std::string>();
+                if (v == "true" || v == "1" || v == "on") apply(true);
+                else if (v == "false" || v == "0" || v == "off") apply(false);
+            };
+            using namespace stackchan::events;
+            flag("quiet", [](bool on) { setQuietEnabled(on); });
+            flag("barge_in", [](bool on) { setBargeIn(on); });
+            flag("auto_dim", [](bool on) { stackchan::sensors::autoDimEnabled.store(on); });
+            flag("night_dim", [](bool on) { stackchan::sensors::nightDimEnabled.store(on); });
+            flag("subtitles", [](bool on) { hal_bridge::set_subtitles(on); });
+            int qs = pr["quiet_seconds"].value<int>();
+            if (qs >= 0) setQuietSecs(qs);
+            int bg = pr["barge_gap_ms"].value<int>();
+            if (bg >= 0) setBargeGapMs(bg);
+            behaviour_store::save();
+            return optionsJson();
         });
 
     mclog::tagInfo(_tag, "add robot.request_attention tool");
@@ -321,13 +375,14 @@ void Hal::xiaozhi_mcp_init()
                            char b[256];
                            snprintf(b, sizeof(b),
                                     "{\"wifi\":%d,\"battery\":%d,\"charging\":%s,\"standby\":%s,"
-                                    "\"standby_pace\":%.2f,\"auto_dim\":%s,\"quiet_after_idle\":%s,\"quiet_now\":%s}",
+                                    "\"standby_pace\":%.2f,\"auto_dim\":%s,\"quiet_after_idle\":%s,\"quiet_now\":%s,\"barge_in\":%s}",
                                     (int)getWifiStatus(), hal_bridge::board_get_battery_level(),
                                     hal_bridge::board_is_battery_charging() ? "true" : "false",
                                     ip.enabled ? "true" : "false", (double)ip.pace,
                                     stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
                                     stackchan::events::quietEnabled() ? "true" : "false",
-                                    stackchan::events::quiet() ? "true" : "false");
+                                    stackchan::events::quiet() ? "true" : "false",
+                                    stackchan::events::bargeIn() ? "true" : "false");
                            return std::string(b);
                        });
 

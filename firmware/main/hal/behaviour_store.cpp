@@ -14,14 +14,17 @@ void load()
 {
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;  // first boot: defaults
-    char buf[112];
+    char buf[160];
     size_t len = sizeof buf;
     if (nvs_get_str(h, "v", buf, &len) == ESP_OK) {
         auto b = stackchan::decodeBehaviour(buf);
         stackchan::setIdleParams(b.idle);
         stackchan::sensors::autoDimEnabled.store(b.autoDim);
         stackchan::sensors::nightDimEnabled.store(b.nightDim);
+        stackchan::events::setQuietSecs(b.quietSecs);
         stackchan::events::setQuietEnabled(b.quiet);
+        stackchan::events::setBargeGapMs(b.bargeGapMs);
+        stackchan::events::setBargeIn(b.bargeIn);
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
     }
     nvs_close(h);
@@ -34,6 +37,9 @@ void save()
     b.autoDim  = stackchan::sensors::autoDimEnabled.load();
     b.nightDim = stackchan::sensors::nightDimEnabled.load();
     b.quiet    = stackchan::events::quietEnabled();
+    b.quietSecs  = stackchan::events::quietSecs();
+    b.bargeIn    = stackchan::events::bargeIn();
+    b.bargeGapMs = stackchan::events::bargeGapMs();
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
         ESP_LOGW(TAG, "cannot open NVS; settings last until reboot");

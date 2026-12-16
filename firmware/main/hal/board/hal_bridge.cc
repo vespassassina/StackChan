@@ -155,6 +155,11 @@ void app_play_sound(const std::string_view& sound)
     app.PlaySound(sound);
 }
 
+void app_set_barge_in(bool enabled, uint32_t gap_ms)
+{
+    Application::GetInstance().SetBargeIn(enabled, gap_ms);
+}
+
 void app_wake()
 {
     Application::GetInstance().WakeWordInvoke("");

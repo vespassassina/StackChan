@@ -275,6 +275,9 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(bh, "dim", stackchan::sensors::autoDimEnabled.load());
     cJSON_AddBoolToObject(bh, "night", stackchan::sensors::nightDimEnabled.load());
     cJSON_AddBoolToObject(bh, "quiet", stackchan::events::quietEnabled());
+    cJSON_AddNumberToObject(bh, "quiet_secs", stackchan::events::quietSecs());
+    cJSON_AddBoolToObject(bh, "barge", stackchan::events::bargeIn());
+    cJSON_AddNumberToObject(bh, "barge_gap", stackchan::events::bargeGapMs());
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
     return send(req, "200 OK", o);
 }
@@ -396,6 +399,11 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::sensors::autoDimEnabled.store(on("dim"));
         stackchan::sensors::nightDimEnabled.store(on("night"));
         stackchan::events::setQuietEnabled(on("quiet"));
+        if (cJSON_IsNumber(cJSON_GetObjectItem(j.get(), "quiet_secs")))
+            stackchan::events::setQuietSecs(getInt(j.get(), "quiet_secs"));
+        stackchan::events::setBargeIn(on("barge"));
+        if (cJSON_IsNumber(cJSON_GetObjectItem(j.get(), "barge_gap")))
+            stackchan::events::setBargeGapMs(getInt(j.get(), "barge_gap"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
         return okReply(req);

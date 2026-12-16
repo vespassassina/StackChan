@@ -66,6 +66,8 @@ void board_set_speaker_volume(uint8_t volume, bool permanent = false);
 uint8_t board_get_speaker_volume();
 
 void app_play_sound(const std::string_view& sound);
+// Barge-in: voice detection while the robot speaks; gap_ms = deaf time after a reply starts.
+void app_set_barge_in(bool enabled, uint32_t gap_ms);
 // Tell the agent something happened (sent as user text). Only acts while a conversation is open.
 // The wake-word "wowoop" (interaction starts) and its downward twin (interaction ends).
 /** True while speech audio is really playing: mouth sync. */

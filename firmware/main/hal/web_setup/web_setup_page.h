@@ -64,6 +64,9 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="Dim the screen in the dark">Auto-dim</span><input type="checkbox" id="h_dim"></div>
 <div class="sw"><span title="Hide everything but alerts at night">Night dim</span><input type="checkbox" id="h_night"></div>
 <div class="sw"><span title="After 2 minutes without interaction the robot stays silent on its own (no agent chime). Touch, wave, wake word or a screen tap ends it.">No talking when idle</span><input type="checkbox" id="h_quiet"></div>
+<div class="sw"><span title="Seconds without interaction before it stops talking on its own (10 to 3600)">Quiet after (s)</span><input type="number" id="h_quiet_secs" min="10" max="3600" step="10" style="width:5em"></div>
+<div class="sw"><span title="Talk over the robot to stop it. No echo cancel: use it in a quiet room.">Barge-in</span><input type="checkbox" id="h_barge"></div>
+<div class="sw"><span title="Barge-in is deaf this long after the robot starts to speak (ms, 0 to 10000)">Barge-in gap (ms)</span><input type="number" id="h_barge_gap" min="0" max="10000" step="250" style="width:5em"></div>
 <div class="sw"><span title="Show what it says">Subtitles</span><input type="checkbox" id="h_subs"></div>
 <div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
 
@@ -115,13 +118,13 @@ let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brigh
 function fill(s){
   const d=s.device;$('d_vol').value=d.volume;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
   $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
-  const h=s.behaviour;['standby','lively','dim','night','quiet','subs'].forEach(k=>$('h_'+k).checked=h[k]);
+  const h=s.behaviour;['standby','lively','dim','night','quiet','barge','subs'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_barge_gap').value=h.barge_gap;
   const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
 }
 function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
 $('n_fixed').onchange=netView;
 $('d_save').onclick=()=>act('d_save','d_res','device',{volume:+$('d_vol').value,tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
-$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.fromEntries(['standby','lively','dim','night','quiet','subs'].map(k=>[k,$('h_'+k).checked])),'saved');
+$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','barge','subs'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,barge_gap:+$('h_barge_gap').value}),'saved');
 $('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
 load();
 </script></body></html>)HTML";

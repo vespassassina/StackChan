@@ -6,6 +6,7 @@
 #include "stackchan/events/trace.h"
 #include <mutex>
 #include <stackchan/events/quiet.h>
+#include <stackchan/modifiers/behaviour_codec.h>
 #include <stackchan/events/alarm.h>
 #include <stackchan/events/wake.h>
 #include "hal.h"
@@ -221,6 +222,26 @@ void setQuietEnabled(bool on) { g_quiet.setEnabled(on, GetHAL().millis()); }
 bool quietEnabled() { return g_quiet.enabled(); }
 bool quiet() { return g_quiet.quiet(GetHAL().millis()); }
 void interaction() { g_quiet.poke(GetHAL().millis()); }
+static int g_quietSecs = 120, g_bargeGap = 2000;
+static bool g_bargeIn = false;
+void setQuietSecs(int s)
+{
+    g_quietSecs = clampInt(s, kQuietSecsMin, kQuietSecsMax);
+    g_quiet.setTimeout((uint32_t)g_quietSecs * 1000u);
+}
+int quietSecs() { return g_quietSecs; }
+void setBargeIn(bool on)
+{
+    g_bargeIn = on;
+    hal_bridge::app_set_barge_in(g_bargeIn, (uint32_t)g_bargeGap);
+}
+bool bargeIn() { return g_bargeIn; }
+void setBargeGapMs(int ms)
+{
+    g_bargeGap = clampInt(ms, 0, kBargeGapMax);
+    hal_bridge::app_set_barge_in(g_bargeIn, (uint32_t)g_bargeGap);
+}
+int bargeGapMs() { return g_bargeGap; }
 
 void startAlarm()
 {

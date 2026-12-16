@@ -34,5 +34,16 @@ int main()
     expect(!decodeBehaviour(encodeBehaviour(Behaviour{})).quiet, "quiet off by default");
     auto q12 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;0");
     expect(!q12.quiet && !q12.nightDim, "12-field string: quiet off");
+    // Quiet timeout and barge-in round-trip, clamp, and default for older strings.
+    b.quietSecs = 300; b.bargeIn = true; b.bargeGapMs = 3500;
+    auto rb = decodeBehaviour(encodeBehaviour(b));
+    expect(rb.quietSecs == 300 && rb.bargeIn && rb.bargeGapMs == 3500, "barge-in and quiet timeout round trip");
+    auto old13 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1");
+    expect(old13.quiet && old13.quietSecs == 120 && !old13.bargeIn && old13.bargeGapMs == 2000, "13-field string: defaults for new");
+    auto big = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;99999;1;99999");
+    expect(big.quietSecs == 3600 && big.bargeGapMs == 10000, "timeouts clamp high");
+    auto low = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;1;1;-5");
+    expect(low.quietSecs == 10 && low.bargeGapMs == 0, "timeouts clamp low");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;9").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;9").bargeIn, "17 fields = foreign, defaults");
     std::cout << "ok\n";
 }

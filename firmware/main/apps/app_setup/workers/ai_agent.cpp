@@ -120,22 +120,33 @@ XiaozhiPowerSavingWorker::XiaozhiPowerSavingWorker()
     _panel_quiet->removeFlag(LV_OBJ_FLAG_SCROLLABLE);
 
     _label_quiet_title = std::make_unique<Label>(_panel_quiet->get());
-    _label_quiet_title->setText("No talking after 2 min without interaction:");
+    _label_quiet_title->setText("Quiet when idle / Barge-in");
     _label_quiet_title->setTextFont(&lv_font_montserrat_16);
     _label_quiet_title->setTextColor(lv_color_hex(0x26206A));
     _label_quiet_title->setWidth(260);
     _label_quiet_title->setTextAlign(LV_TEXT_ALIGN_CENTER);
-    _label_quiet_title->align(LV_ALIGN_TOP_MID, 0, 18);
+    _label_quiet_title->align(LV_ALIGN_TOP_MID, 0, 8);
 
     _switch_quiet = std::make_unique<Switch>(_panel_quiet->get());
     _switch_quiet->setSize(64, 36);
-    _switch_quiet->align(LV_ALIGN_TOP_MID, 0, 72);
+    _switch_quiet->align(LV_ALIGN_TOP_MID, -70, 44);
     _switch_quiet->setBgColor(lv_color_hex(0xB8D3FD), LV_PART_MAIN);
     _switch_quiet->setBgColor(lv_color_hex(0x615B9E),
                               static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
     _switch_quiet->setBgColor(lv_color_hex(0xFFFFFF), LV_PART_KNOB);
     if (stackchan::events::quietEnabled()) {
         _switch_quiet->addState(LV_STATE_CHECKED);
+    }
+
+    _switch_barge = std::make_unique<Switch>(_panel_quiet->get());
+    _switch_barge->setSize(64, 36);
+    _switch_barge->align(LV_ALIGN_TOP_MID, 70, 44);
+    _switch_barge->setBgColor(lv_color_hex(0xB8D3FD), LV_PART_MAIN);
+    _switch_barge->setBgColor(lv_color_hex(0x615B9E),
+                              static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
+    _switch_barge->setBgColor(lv_color_hex(0xFFFFFF), LV_PART_KNOB);
+    if (stackchan::events::bargeIn()) {
+        _switch_barge->addState(LV_STATE_CHECKED);
     }
 
     _btn_confirm = std::make_unique<Button>(_panel->get());
@@ -161,6 +172,7 @@ void XiaozhiPowerSavingWorker::update()
         _config.allowShutdownWhenCharging = _switch_charging->getValue();
         GetHAL().setXiaozhiConfig(_config);
         stackchan::events::setQuietEnabled(_switch_quiet->getValue());
+        stackchan::events::setBargeIn(_switch_barge->getValue());
         behaviour_store::save();
         mclog::tagInfo(_tag, "xiaozhi config updated: idleShutdownTimeSeconds={}, allowShutdownWhenCharging={}",
                        _config.idleShutdownTimeSeconds, _config.allowShutdownWhenCharging);
