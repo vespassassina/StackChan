@@ -1,6 +1,7 @@
 // Double-talk gate (D-054). The speaker sits centimetres from the mic: the AEC leaves enough echo
-// for the VAD to fire while the robot talks. Measured raw echo: mic RMS 0.85 to 1.1 times the
-// speaker reference. So a barge-in counts only when the raw mic is clearly louder than the reference.
+// for the VAD to fire while the robot talks. Measured echo (2026-12-16, D-061): mic energy typically
+// 0.3 of the reference, worst 1.6 in loud passages. At +6 dB a user had to scream; +3 dB lets a
+// normal voice through and still clears the worst echo.
 #pragma once
 
 #include <atomic>
@@ -11,7 +12,7 @@ namespace stackchan::events {
 
 class DoubleTalk {
 public:
-    static constexpr float kRatio = 4.0f;       // energy, +6 dB over the reference
+    static constexpr float kRatio = 2.0f;       // energy, +3 dB over the reference
     static constexpr float kAlpha = 0.07f;      // ~140 ms smoothing at 10 ms frames, same for both
     static constexpr float kRefFloor = 900.0f;  // reference RMS under 30: the robot is not playing
 
@@ -26,15 +27,19 @@ public:
         }
         mic_ += kAlpha * (float(m / frames) - mic_);
         ref_ += kAlpha * (float(r / frames) - ref_);
+        ratio_.store(ref_ > 0 ? mic_ / ref_ : 0.0f);
         over_.store(ref_ < kRefFloor || mic_ > kRatio * ref_);
     }
 
     // True when the mic holds more than the robot's own echo: the user, or no echo at all.
     bool userOverEcho() const { return over_.load(); }
+    // Smoothed mic over reference energy, for the log: how close a skipped barge-in came.
+    float ratio() const { return ratio_.load(); }
 
 private:
     float mic_ = 0, ref_ = 0;
     std::atomic<bool> over_{true};
+    std::atomic<float> ratio_{0.0f};
 };
 
 }  // namespace stackchan::events
