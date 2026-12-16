@@ -49,6 +49,13 @@ static void _head_touch_update_task(void* param)
         si12t_read_touch_result(si12t, &touch_result);
         si12t_parse_touch_result_to(touch_result, intensity);
 
+        {   // measuring phantom touches: log every change of the raw reading (temporary)
+            static uint8_t last_raw = 0;
+            if (touch_result != last_raw) {
+                last_raw = touch_result;
+                mclog::tagInfo(_tag, "raw l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
+            }
+        }
         int n = recognizer.update(intensity, GetHAL().millis(), events);
         for (int i = 0; i < n; i++) {
             using G = stackchan::touch::Gesture;
@@ -84,7 +91,7 @@ void Hal::head_touch_init()
     };
     static si12t_handle_t si12t;
     si12t_init(&si12t_cfg, &si12t);
-    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_3);
+    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_1);  // was 3: at 3 the idle middle zone read 3 by itself every few seconds (D-043)
 
     // xTaskCreateWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, MALLOC_CAP_SPIRAM);
     xTaskCreatePinnedToCoreWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, 1,
