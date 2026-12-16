@@ -11,6 +11,7 @@
 #include <smooth_lvgl.hpp>
 #include <stackchan/stackchan.h>
 #include <apps/common/common.h>
+#include <stackchan/sensors/light_state.h>
 
 using namespace mooncake;
 using namespace smooth_ui_toolkit::lvgl_cpp;
@@ -38,6 +39,8 @@ void AppAiAgent::onCreate()
 void AppAiAgent::onOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
+
+    stackchan::sensors::botMode.store(true);
 
     // Request to start Xiaozhi service
     // All apps will be uninstall in next mooncake update

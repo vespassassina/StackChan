@@ -10,6 +10,7 @@
 #include <apps/apps.h>
 #include <hal/hal.h>
 #include <hal/hal_toggles.h>
+#include <stackchan/sensors/light_state.h>
 
 using namespace mooncake;
 using namespace smooth_ui_toolkit;
@@ -30,6 +31,7 @@ extern "C" void app_main(void)
     const bool skip_mooncake = GetHAL().getXiaozhiConfig().startAiAgentOnBoot && GetHAL().getWarmRebootTarget() < 0;
 
     if (!skip_mooncake) {
+        stackchan::sensors::botMode.store(false);  // Home and Setup: sensors off until a bot app opens (D-045)
         // Install apps
         GetMooncake().installApp(std::make_unique<AppLauncher>());
         hal_toggles::register_app_id(hal_toggles::App::AiAgent,

@@ -144,6 +144,10 @@ public:
     {
     }
 
+public:
+    /** Write a position now and stop the spring there; for callers that shape their own path. */
+    void drive(int angle);
+
 protected:
     Servo()
     {

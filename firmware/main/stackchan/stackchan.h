@@ -61,6 +61,8 @@ public:
      *
      * @return motion::Motion&
      */
+    bool hasMotion() const { return _motion != nullptr; }  // the touch task starts before motion exists (D-046)
+
     motion::Motion& motion() override
     {
         return *_motion;

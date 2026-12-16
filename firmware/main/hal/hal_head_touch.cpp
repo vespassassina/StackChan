@@ -6,7 +6,9 @@
 #include <stackchan/tracking/face_tracking_service.h>
 #include <stackchan/touch/gesture_recognizer.h>
 #include "hal.h"
+#include <stackchan/stackchan.h>
 #include <stackchan/events/wake.h>
+#include <stackchan/sensors/light_state.h>
 #include "drivers/Si12T/Si12T.h"
 #include "board/hal_bridge.h"
 #include <mooncake_log.h>
@@ -46,6 +48,10 @@ static void _head_touch_update_task(void* param)
     vTaskDelay(pdMS_TO_TICKS(200));
 
     while (1) {
+        if (!stackchan::sensors::botMode.load()) {  // Home and Setup: head touch is off
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
         si12t_read_touch_result(si12t, &touch_result);
         si12t_parse_touch_result_to(touch_result, intensity);
 
@@ -56,7 +62,17 @@ static void _head_touch_update_task(void* param)
                 mclog::tagInfo(_tag, "raw l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
             }
         }
-        int n = recognizer.update(intensity, GetHAL().millis(), events);
+        // Servo motion couples noise into the sensor: while the head moves, and 300 ms after, read as no touch (D-046).
+        static uint32_t last_move_ms = 0;
+        bool moving = GetStackChan().hasMotion() && GetStackChan().motion().isMoving();
+        if (moving) last_move_ms = GetHAL().millis();
+        bool quiet = (GetHAL().millis() - last_move_ms) > 300 || last_move_ms == 0;
+        {
+            static bool last_moving = false;
+            if (moving != last_moving) { last_moving = moving; mclog::tagInfo(_tag, "servo moving={}", moving); }
+        }
+        uint8_t zero[3] = {0, 0, 0};
+        int n = recognizer.update(quiet ? intensity : zero, GetHAL().millis(), events);
         for (int i = 0; i < n; i++) {
             using G = stackchan::touch::Gesture;
             HeadPetGesture gesture = _to_hal(events[i]);

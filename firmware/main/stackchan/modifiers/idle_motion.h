@@ -47,7 +47,7 @@ public:
     void _update(Modifiable& stackchan) override
     {
         if (_paused || !stackchan.hasAvatar() || !idleParams().enabled) return;
-        if (stackchan::sensors::inSettings.load()) return;  // no idle moves while the user is in Setup
+        if (!stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) return;  // no idle moves while the user is in Setup
 
         uint32_t now = GetHAL().millis();
 

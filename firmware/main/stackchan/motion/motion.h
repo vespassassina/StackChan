@@ -95,6 +95,9 @@ public:
      */
     void moveWithSpeed(int yawAngle, int pitchAngle, int speed);
 
+    /** Write both angles directly (no spring); the caller shapes the path. */
+    void drive(int yawAngle, int pitchAngle);
+
     /**
      * @brief Move head to home position (0,0)
      *

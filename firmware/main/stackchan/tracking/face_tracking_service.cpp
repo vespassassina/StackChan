@@ -25,6 +25,34 @@ static const char* TAG = "face_track";
 static std::atomic<bool> g_run{false};
 static std::atomic<bool> g_alive{false};
 static std::atomic<int64_t> g_holdUntil{0};
+static std::atomic<int64_t> g_scanStart{0};    // esp_timer us the scan began; 0 = no scan running
+
+// The scan target moves every 50 ms, independent of the slow camera loop: re-aiming only once
+// per frame made the head move in stutters.
+static void scanTick(void*)
+{
+    static int64_t lastStart = 0, lastTick = 0;
+    static ScanSmoother yaw, pitch;
+    int64_t start = g_scanStart.load();
+    if (!start) { lastStart = 0; return; }
+    int64_t now = esp_timer_get_time();
+    auto& m     = GetStackChan().motion();
+    if (start != lastStart) {  // a new scan: begin from where the head is
+        lastStart = start;
+        lastTick  = now;
+        yaw.reset((float)m.getCurrentYawAngle());
+        pitch.reset((float)m.getCurrentPitchAngle());
+    }
+    float dt = (now - lastTick) / 1e6f;
+    lastTick = now;
+    if (dt <= 0 || dt > 0.5f) dt = 0.05f;
+    ScanPose p;
+    if (scanPoseAt((int)((now - start) / 1000), p)) {
+        yaw.step((float)p.yaw, dt);
+        pitch.step((float)p.pitch, dt);
+        m.drive((int)yaw.pos, (int)pitch.pos);
+    }
+}
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
 static std::atomic<int64_t> g_lastActive{0};   // esp_timer us of the last interaction
 constexpr int64_t kIdleUnloadUs = 60LL * 1000000LL;
@@ -78,6 +106,13 @@ static void task(void*)
         g_alive = false;
         vTaskDelete(nullptr);
         return;
+    }
+    esp_timer_handle_t scanTimer = nullptr;
+    {
+        esp_timer_create_args_t ta = {};
+        ta.callback = scanTick;
+        ta.name     = "scan_move";
+        if (esp_timer_create(&ta, &scanTimer) == ESP_OK) esp_timer_start_periodic(scanTimer, 50000);
     }
     {
         HumanFaceDetect detector;
@@ -225,13 +260,15 @@ static void task(void*)
                     modifyLocked = false;
                 }
             }
+            g_scanStart = (searching && now >= g_holdUntil.load()) ? searchStart : 0;
             if (now < g_holdUntil.load()) {
                 // the LLM asked for a head pose: leave it alone
             } else if (searching) {
                 ScanPose p;
                 if (scanPoseAt((int)((now - searchStart) / 1000), p)) {
-                    GetStackChan().motion().moveWithSpeed(p.yaw, p.pitch, kScanSpeed);
+                    // the scan_move timer aims the head
                 } else {
+                    g_scanStart = 0;
                     searching = false;
                     if (bestSize > 0) {  // turn to the nearest face; the tracker locks on from here
                         GetStackChan().motion().moveWithSpeed(std::clamp(bestYaw, kYawMin, kYawMax),
@@ -268,6 +305,8 @@ static void task(void*)
             }
         }
     }
+    g_scanStart = 0;
+    if (scanTimer) { esp_timer_stop(scanTimer); esp_timer_delete(scanTimer); }
     heap_caps_free(buf);
     g_alive = false;
     vTaskDelete(nullptr);
@@ -281,7 +320,7 @@ FaceState faceState()
 bool setFaceTracking(bool enabled)
 {
     if (enabled) {
-        if (!g_enabled || stackchan::sensors::inSettings.load()) return false;  // no scanning while the user is in Setup
+        if (!g_enabled || !stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) return false;  // no scanning while the user is in Setup
         g_lastActive = esp_timer_get_time();
         if (g_run) return true;
         if (g_alive) return false;  // still winding down; idleTick() retries
@@ -317,7 +356,7 @@ void noteActivity()
 void idleTick(bool conversing)
 {
     if (!g_enabled) return;
-    if (stackchan::sensors::inSettings.load()) { g_run = false; return; }
+    if (!stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) { g_run = false; return; }
     const int64_t now = esp_timer_get_time();
     if (conversing) g_lastActive = now;
     const bool recent = g_lastActive > 0 && now - g_lastActive < kIdleUnloadUs;  // 0 = never started: boot code owns the first start

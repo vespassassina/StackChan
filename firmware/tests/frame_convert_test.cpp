@@ -85,6 +85,19 @@ int main()
         auto z = frameStats(nullptr, 0, 0);
         assert(z.mean == 0.f);
     }
+    // scan smoother: speed ramps, never jumps
+    {
+        ScanSmoother sm;
+        sm.reset(0);
+        float prevV = 0, maxDv = 0;
+        for (int i = 0; i < 200; i++) {
+            sm.step(-600, 0.05f);
+            float dv = sm.vel - prevV; if (dv < 0) dv = -dv; if (dv > maxDv) maxDv = dv;
+            prevV = sm.vel;
+        }
+        assert(maxDv <= ScanSmoother::kMaxAcc * 0.05f + 0.01f);
+        assert(sm.pos < -595 && sm.pos > -605);
+    }
     // scan plan: starts centred, visits both sides, ends
     {
         ScanPose p;

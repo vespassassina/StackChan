@@ -32,6 +32,10 @@ static void _imu_task(void* param)
             stackchan::sensors::accelZ.store(data.accel_z);
             motion_detector->update(data.accel_x, data.accel_y, data.accel_z);
 
+            if (!stackchan::sensors::botMode.load()) {  // Home and Setup: motion events are off
+                vTaskDelay(pdMS_TO_TICKS(100));
+                continue;
+            }
             if (motion_detector->isShakeDetected()) {
                 mclog::tagInfo(_tag, "Shake Detected!");
                 GetHAL().onImuMotionEvent.emit(ImuMotionEvent::Shake);

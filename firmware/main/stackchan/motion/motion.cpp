@@ -63,6 +63,12 @@ void Motion::moveWithSpeed(int yawAngle, int pitchAngle, int speed)
     _pitch_servo->moveWithSpeed(pitchAngle, speed);
 }
 
+void Motion::drive(int yawAngle, int pitchAngle)
+{
+    _yaw_servo->drive(yawAngle);
+    _pitch_servo->drive(pitchAngle);
+}
+
 void Motion::goHome(int speed)
 {
     _yaw_servo->moveWithSpeed(0, speed);

@@ -17,10 +17,10 @@ constexpr int kScanLeft      = -600;
 constexpr int kScanRight     = 600;
 constexpr int kScanPitches[] = {450, 300};
 constexpr int kScanPasses    = sizeof(kScanPitches) / sizeof(kScanPitches[0]);
-constexpr int kScanRepoMs    = 800;   // swing back to the left stop
+constexpr int kScanRepoMs    = 1600;  // swing back to the left stop
 constexpr int kScanSweepMs   = 3500;  // the left to right sweep (about 34 deg/s)
 constexpr int kScanPassMs    = kScanRepoMs + kScanSweepMs;
-constexpr int kScanSpeed     = 400;   // servo speed while scanning (tracking uses 300)
+constexpr int kScanSpeed     = 200;   // servo speed for the other moves (tracking uses 300)
 
 // Returns false once the scan is over. sweeping: faces count only while the head moves left to right.
 inline bool scanPoseAt(int elapsedMs, ScanPose& out, bool* sweeping = nullptr)
@@ -39,5 +39,23 @@ inline bool scanPoseAt(int elapsedMs, ScanPose& out, bool* sweeping = nullptr)
     }
     return true;
 }
+
+// Smooth follower for one axis: velocity chases the target and may change only by a bounded
+// step per tick, so speed ramps up and down instead of switching on and off. Units/s, seconds.
+struct ScanSmoother {
+    float pos = 0, vel = 0;
+    static constexpr float kMaxVel  = 500.f;   // 50 deg/s
+    static constexpr float kMaxAcc  = 600.f;   // reaches full speed in under a second
+    static constexpr float kGain    = 6.f;
+    void reset(float p) { pos = p; vel = 0; }
+    void step(float target, float dt)
+    {
+        float want = kGain * (target - pos);
+        want       = want > kMaxVel ? kMaxVel : (want < -kMaxVel ? -kMaxVel : want);
+        float dv   = want - vel, lim = kMaxAcc * dt;
+        vel += dv > lim ? lim : (dv < -lim ? -lim : dv);
+        pos += vel * dt;
+    }
+};
 
 }  // namespace stackchan::tracking

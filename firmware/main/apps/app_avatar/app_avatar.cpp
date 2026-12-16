@@ -12,6 +12,7 @@
 #include <smooth_lvgl.hpp>
 #include <stackchan/stackchan.h>
 #include <apps/common/common.h>
+#include <stackchan/sensors/light_state.h>
 #include <string_view>
 #include <cstdint>
 #include <memory>
@@ -63,6 +64,7 @@ void AppAvatar::onCreate()
 void AppAvatar::onOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
+    stackchan::sensors::botMode.store(true);
 
     // Create loading page
     std::unique_ptr<view::LoadingPage> loading_page;
@@ -264,6 +266,7 @@ void AppAvatar::onRunning()
 void AppAvatar::onClose()
 {
     mclog::tagInfo(getAppInfo().name, "on close");
+    stackchan::sensors::botMode.store(false);
 
     {
         LvglLockGuard lock;

@@ -25,6 +25,7 @@ std::atomic<bool> autoDimEnabled{true};
 std::atomic<bool> nightDimEnabled{true};
 std::atomic<bool> asleep{false};
 std::atomic<bool> inSettings{false};
+std::atomic<bool> botMode{true};
 }  // namespace stackchan::sensors
 
 static const std::string_view _tag = "HAL-Light";
@@ -75,14 +76,16 @@ void lightTask(void*)
             roomLux.store(lux);
             proxRaw.store(raw);
 
-            if (autoDimEnabled.load() && !asleep.load() && !inSettings.load()) {
+            if (botMode.load() && autoDimEnabled.load() && !asleep.load() && !inSettings.load()) {
                 int level = dim.update(lux, GetHAL().getBackLightBrightness(), nightActive.load());
                 if (level >= 0) GetHAL().setBackLightBrightness((uint8_t)level, false);
             }
 
             ProxEvent ev = prox.update(raw);
             proxNear.store(prox.isNear());
-            if (ev == ProxEvent::Near) {
+            if (!botMode.load()) {
+                // Home and Setup: the sensor is off, a wave does nothing
+            } else if (ev == ProxEvent::Near) {
                 mclog::tagInfo(_tag, "near (ps {})", raw);
                 { char d[32]; snprintf(d, sizeof d, "near ps=%d", (int)raw); stackchan::events::trace("prox", d); }
                 stackchan::events::onHandNear();
