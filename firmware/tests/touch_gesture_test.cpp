@@ -43,6 +43,13 @@ struct Rig {
 
 int main()
 {
+    {  // a hand hovering over the head reads weak (1): no gesture at all
+        Rig g;
+        for (int i = 0; i < 20; i++) g.feed(1, 1, 0);
+        for (int i = 0; i < 20; i++) g.feed(0, 1, 1);
+        g.lift(100);
+        assert(g.log.empty());
+    }
     {  // plain tap
         Rig g;
         g.hold(0, 150);

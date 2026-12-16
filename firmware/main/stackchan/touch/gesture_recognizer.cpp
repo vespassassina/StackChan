@@ -18,7 +18,7 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
     int n = 0;
     int mx;
     int pos       = position(intensity, mx);
-    bool touched  = mx >= 1;
+    bool touched  = mx >= _cfg.min_intensity;
     auto emit     = [&](Gesture g) {
         if (n < kMaxEvents) out[n++] = g;
     };
