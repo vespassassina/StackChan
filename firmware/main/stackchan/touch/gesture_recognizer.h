@@ -20,6 +20,7 @@ enum class Gesture : uint8_t {
 };
 
 struct Config {
+    int min_intensity        = 2;    // 1 is a hand hovering above the head, not a touch
     int swipe_threshold      = 40;   // position delta, -100..100 scale
     uint32_t tap_max_ms      = 400;  // longer than this is a hold, not a tap
     uint32_t double_gap_ms   = 350;  // max release-to-press gap for a double
