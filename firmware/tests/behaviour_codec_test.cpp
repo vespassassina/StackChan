@@ -46,7 +46,15 @@ int main()
     expect(low.quietSecs == 10 && low.bargeGapMs == 0, "timeouts clamp low");
     expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;0").faceTracking == false, "17th field: face tracking off");
     expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000").faceTracking, "16 fields: face tracking defaults on");
-    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;9").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;9").bargeIn, "18 fields = foreign, defaults");
+    // Audio: AEC and the two mic gains round-trip, clamp to the ES7210 range, default for older strings.
+    auto a17 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1");
+    expect(a17.aec && a17.micSpeakDb == 14 && a17.micSilentDb == 25, "17 fields: audio defaults");
+    b.aec = false; b.micSpeakDb = 9; b.micSilentDb = 30;
+    auto ra = decodeBehaviour(encodeBehaviour(b));
+    expect(!ra.aec && ra.micSpeakDb == 9 && ra.micSilentDb == 30, "audio round trip");
+    auto ca = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;99;-3");
+    expect(ca.micSpeakDb == kMicGainMax && ca.micSilentDb == 0, "mic gains clamp to 0..37");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;7").bargeIn, "21 fields = foreign, defaults");
     b.faceTracking = false;
     expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
     std::cout << "ok\n";

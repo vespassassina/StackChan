@@ -7,6 +7,7 @@
 #include "../modifiable.h"
 #include "../motion/gesture_steps.h"
 #include <hal/hal.h>
+#include "stackchan/tracking/face_tracking_service.h"
 #include <cstdint>
 #include <vector>
 
@@ -39,12 +40,20 @@ public:
         uint32_t now = GetHAL().millis();
 
         if (!_started) {
-            if (motion.isModifyLocked() || _steps.empty()) {
-                finish(stackchan, false);
-                return;
+            if (_steps.empty()) { finish(stackchan, false); return; }
+            if (motion.isModifyLocked()) {
+                // D-057: face tracking holds the lock for the whole chat; the gesture wins, tracking waits.
+                // Any other holder (being picked up) keeps the head.
+                if (!tracking::holdsMotionLock()) { finish(stackchan, false); return; }
+                uint32_t total = 0;
+                for (auto& s : _steps) total += s.holdMs;
+                tracking::holdOff(total + 1500);
+                _ownLock = false;
+            } else {
+                motion.setModifyLock(true);
+                _ownLock = true;
             }
             _started = true;
-            motion.setModifyLock(true);
             _step_until = now;  // play the first step at once
         }
 
@@ -56,7 +65,7 @@ public:
             _step_until = now + s.holdMs;
         } else {
             motion.moveWithSpeed(motion::kRestYaw, motion::kRestPitch, 160);
-            finish(stackchan, true);
+            finish(stackchan, _ownLock);
         }
     }
 
@@ -72,6 +81,7 @@ private:
     std::vector<motion::GestureStep> _steps;
     size_t _next         = 0;
     bool _started        = false;
+    bool _ownLock        = false;
     uint32_t _step_until = 0;
 };
 

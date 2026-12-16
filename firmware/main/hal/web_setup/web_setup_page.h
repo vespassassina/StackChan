@@ -52,11 +52,19 @@ button:disabled{opacity:.5}
 
 <div class="card" id="dev"><h2 title="Device"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Device</h2>
 <label title="Screen brightness">Brightness</label><input id="d_br" type="range" min="10" max="100" step="5">
-<label title="Speaker volume">Volume</label><input id="d_vol" type="range" min="0" max="100" step="5">
 <label>Timezone</label><select id="d_tz"></select>
 <label title="Switch off after this long idle (0 = never)">Idle off, minutes</label><input id="d_idle" type="number" min="0" max="60" step="5" inputmode="numeric">
 <div class="sw"><span title="Also switch off while charging">Off while charging</span><input type="checkbox" id="d_chg"></div>
 <div class="bar"><button class="save" id="d_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="d_res"></span></div></div>
+
+<div class="card" id="aud"><h2 title="Audio"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>Audio</h2>
+<label title="Speaker volume">Volume</label><input id="u_vol" type="range" min="0" max="100" step="5">
+<div class="sw"><span title="Device echo cancel. Off: the robot does not listen while it speaks, so no barge-in.">Echo cancel</span><input type="checkbox" id="u_aec"></div>
+<div class="sw"><span title="Talk over the robot to stop it. Needs echo cancel.">Barge-in</span><input type="checkbox" id="u_barge"></div>
+<div class="sw"><span title="Barge-in is deaf this long after the robot starts to speak (ms, 0 to 10000)">Barge-in gap (ms)</span><input type="number" id="u_barge_gap" min="0" max="10000" step="250" style="width:5em"></div>
+<div class="sw"><span title="Mic gain while the robot speaks (dB, 0 to 37). Lower stops its own voice from clipping the mic.">Mic while speaking (dB)</span><input type="number" id="u_mic_speak" min="0" max="37" step="1" style="width:5em"></div>
+<div class="sw"><span title="Mic gain the rest of the time (dB, 0 to 37)">Mic while silent (dB)</span><input type="number" id="u_mic_silent" min="0" max="37" step="1" style="width:5em"></div>
+<div class="bar"><button class="save" id="u_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="u_res"></span></div></div>
 
 <div class="card" id="beh"><h2 title="Behaviour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Behaviour</h2>
 <div class="sw"><span title="Moves by itself when idle">Standby moves</span><input type="checkbox" id="h_standby"></div>
@@ -65,8 +73,6 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="Hide everything but alerts at night">Night dim</span><input type="checkbox" id="h_night"></div>
 <div class="sw"><span title="After 2 minutes without interaction the robot stays silent on its own (no agent chime). Touch, wave, wake word or a screen tap ends it.">No talking when idle</span><input type="checkbox" id="h_quiet"></div>
 <div class="sw"><span title="Seconds without interaction before it stops talking on its own (10 to 3600)">Quiet after (s)</span><input type="number" id="h_quiet_secs" min="10" max="3600" step="10" style="width:5em"></div>
-<div class="sw"><span title="Talk over the robot to stop it. No echo cancel: use it in a quiet room.">Barge-in</span><input type="checkbox" id="h_barge"></div>
-<div class="sw"><span title="Barge-in is deaf this long after the robot starts to speak (ms, 0 to 10000)">Barge-in gap (ms)</span><input type="number" id="h_barge_gap" min="0" max="10000" step="250" style="width:5em"></div>
 <div class="sw"><span title="Show what it says">Subtitles</span><input type="checkbox" id="h_subs"></div>
 <div class="sw"><span title="Camera and face following. Loads when something happens, unloads after 1 minute idle. Off frees RAM.">Face tracking</span><input type="checkbox" id="h_face"></div>
 <div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
@@ -84,12 +90,12 @@ button:disabled{opacity:.5}
 
 <script>
 const $=i=>document.getElementById(i);
-let K=new URLSearchParams(location.search).get('k')||sessionStorage.getItem('k')||'';
-if(location.search){sessionStorage.setItem('k',K);history.replaceState(null,'','/')}
+let K=new URLSearchParams(location.search).get('k')||localStorage.getItem('k')||'';
+if(location.search){localStorage.setItem('k',K);history.replaceState(null,'','/')}
 async function api(p,b){
   const r=await fetch('/api/'+p,{method:b?'POST':'GET',headers:{'X-Key':K,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
   let j={};try{j=await r.json()}catch(e){}
-  if(r.status==401||r.status==403){j.error=j.error||'locked'}
+  if(r.status==401||r.status==403){j.error=j.error||'locked';localStorage.removeItem('k')}
   return Object.assign({http:r.status},j)
 }
 function res(id,r,okText){const e=$(id);e.className='pill '+(r.ok?'ok':'no');e.textContent=r.ok?(okText||'ok'):(r.error||'failed')}
@@ -117,15 +123,17 @@ $('m5').onclick=()=>act('m5','m5_res','m5',{},'M5 cloud active');
 $('a_sw').onclick=async()=>{const on=$('a_state').textContent!=='on';apiView(await api('api',{on}))};
 let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brightness:+e.target.value}),200)};
 function fill(s){
-  const d=s.device;$('d_vol').value=d.volume;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
+  const d=s.device;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
   $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
-  const h=s.behaviour;['standby','lively','dim','night','quiet','barge','subs','face'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_barge_gap').value=h.barge_gap;
+  const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;
+  const u=s.audio;$('u_vol').value=u.volume;$('u_aec').checked=u.aec;$('u_barge').checked=u.barge;['barge_gap','mic_speak','mic_silent'].forEach(k=>$('u_'+k).value=u[k]);
   const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
 }
 function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
 $('n_fixed').onchange=netView;
-$('d_save').onclick=()=>act('d_save','d_res','device',{volume:+$('d_vol').value,tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
-$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','barge','subs','face'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,barge_gap:+$('h_barge_gap').value}),'saved');
+$('d_save').onclick=()=>act('d_save','d_res','device',{tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
+$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value}),'saved');
+$('u_save').onclick=()=>act('u_save','u_res','audio',{volume:+$('u_vol').value,aec:$('u_aec').checked,barge:$('u_barge').checked,barge_gap:+$('u_barge_gap').value,mic_speak:+$('u_mic_speak').value,mic_silent:+$('u_mic_silent').value},'saved');
 $('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
 load();
 </script></body></html>)HTML";

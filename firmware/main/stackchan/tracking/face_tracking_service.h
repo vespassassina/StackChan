@@ -16,6 +16,8 @@ bool faceTrackingEnabled();
 void noteActivity();
 // The tracker leaves the head alone for this long (an explicit head command).
 void holdOff(int ms);
+// True while tracking holds the motion modify lock (a face is in play).
+bool holdsMotionLock();
 // Call about once a second with whether a conversation is going on.
 void idleTick(bool conversing);
 

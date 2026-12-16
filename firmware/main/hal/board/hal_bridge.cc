@@ -155,6 +155,18 @@ void app_play_sound(const std::string_view& sound)
     app.PlaySound(sound);
 }
 
+void app_set_aec(bool on)
+{
+    auto& app = Application::GetInstance();
+    auto mode = on ? kAecOnDeviceSide : kAecOff;
+    if (app.GetAecMode() != mode) app.SetAecMode(mode);  // a change closes the audio channel
+}
+
+void app_set_mic_gains(int speaking_db, int silent_db)
+{
+    Application::GetInstance().SetMicGains((float)speaking_db, (float)silent_db);
+}
+
 void app_set_barge_in(bool enabled, uint32_t gap_ms)
 {
     Application::GetInstance().SetBargeIn(enabled, gap_ms);
@@ -190,5 +202,11 @@ void app_notify_agent(const std::string& text)
 {
     Application::GetInstance().NotifyAgent(text);
 }
+
+bool app_listening() { return Application::GetInstance().GetDeviceState() == kDeviceStateListening; }
+
+int64_t app_last_user_speech_us() { return Application::GetInstance().LastUserSpeechUs(); }
+
+void app_end_listening() { Application::GetInstance().EndListeningSession(); }
 
 }  // namespace hal_bridge

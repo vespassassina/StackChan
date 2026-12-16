@@ -7,6 +7,7 @@
 #include <smooth_ui_toolkit.hpp>
 #include <uitk/short_namespace.hpp>
 #include <cstdint>
+#include "motion_limits.h"
 
 namespace stackchan::motion {
 
@@ -145,7 +146,7 @@ public:
     }
 
 public:
-    /** Write a position now and stop the spring there; for callers that shape their own path. */
+    /** Set the target now, no spring; the global limits still shape the path (D-056). */
     void drive(int angle);
 
 protected:
@@ -172,6 +173,7 @@ protected:
 protected:
     uitk::Vector2i _angle_limit;
     uitk::AnimateValue _angle_anim;
+    RateLimiter _limiter;  // last stage before the servo: kServoMaxSpeed, kServoMaxAccel
 
     uint32_t _last_tick               = 0;
     uint32_t _last_torque_check_tick  = 0;

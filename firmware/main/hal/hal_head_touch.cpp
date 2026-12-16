@@ -62,21 +62,37 @@ static void _head_touch_update_task(void* param)
                 mclog::tagInfo(_tag, "raw l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
             }
         }
-        // Servo motion couples noise into the sensor: while the head moves, and 300 ms after, read as no touch (D-046).
+        // Servo motion couples noise into the sensor: while the head moves, and 500 ms after, read as no touch (D-046).
         static uint32_t last_move_ms = 0;
         bool moving = GetStackChan().hasMotion() && GetStackChan().motion().isMoving();
         if (moving) last_move_ms = GetHAL().millis();
-        bool quiet = (GetHAL().millis() - last_move_ms) > 300 || last_move_ms == 0;
+        bool quiet = (GetHAL().millis() - last_move_ms) > 700 || last_move_ms == 0;
         {
             static bool last_moving = false;
             if (moving != last_moving) { last_moving = moving; mclog::tagInfo(_tag, "servo moving={}", moving); }
         }
-        uint8_t zero[3] = {0, 0, 0};
-        int n = recognizer.update(quiet ? intensity : zero, GetHAL().millis(), events);
+        // D-048: phantom blips (intensity 1, or a single read) are noise. A pad counts only at >= 2 on two reads in a row.
+        static uint8_t prev_ok[3] = {0, 0, 0};
+        uint8_t filtered[3];
+        for (int k = 0; k < 3; k++) {
+            bool ok = intensity[k] >= 2;
+            filtered[k] = (ok && prev_ok[k]) ? intensity[k] : 0;
+            prev_ok[k] = ok;
+        }
+        // D-049: after a move, a touch counts only once the pads read clear; a pad stuck on 8 s recalibrates.
+        static stackchan::touch::Gate gate;
+        uint8_t gated[3];
+        gate.filter(filtered, quiet, GetHAL().millis(), gated);
+        if (gate.takeRecalibrate()) {
+            mclog::tagWarn(_tag, "pad stuck on, recalibrating l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
+        }
+        int n = recognizer.update(gated, GetHAL().millis(), events);
         for (int i = 0; i < n; i++) {
             using G = stackchan::touch::Gesture;
             HeadPetGesture gesture = _to_hal(events[i]);
             if (gesture == HeadPetGesture::None) continue;
+            mclog::tagInfo(_tag, "gesture {}", (int)events[i]);
             if (events[i] == G::Press) {
                 mclog::tagInfo(_tag, "press l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
                 { char d[48]; snprintf(d, sizeof d, "press l=%d m=%d r=%d", intensity[0], intensity[1], intensity[2]);
@@ -107,7 +123,7 @@ void Hal::head_touch_init()
     };
     static si12t_handle_t si12t;
     si12t_init(&si12t_cfg, &si12t);
-    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_1);  // was 3: at 3 the idle middle zone read 3 by itself every few seconds (D-043)
+    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);  // was 3, then 1: idle phantoms on the middle pad (D-044, D-048)
 
     // xTaskCreateWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, MALLOC_CAP_SPIRAM);
     xTaskCreatePinnedToCoreWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, 1,

@@ -26,6 +26,8 @@ void load()
         stackchan::events::setQuietEnabled(b.quiet);
         stackchan::events::setBargeGapMs(b.bargeGapMs);
         stackchan::events::setBargeIn(b.bargeIn);
+        stackchan::events::setAec(b.aec);
+        stackchan::events::setMicGains(b.micSpeakDb, b.micSilentDb);
         stackchan::tracking::setFaceTrackingEnabled(b.faceTracking);
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
     }
@@ -43,6 +45,9 @@ void save()
     b.bargeIn    = stackchan::events::bargeIn();
     b.bargeGapMs = stackchan::events::bargeGapMs();
     b.faceTracking = stackchan::tracking::faceTrackingEnabled();
+    b.aec          = stackchan::events::aec();
+    b.micSpeakDb   = stackchan::events::micSpeakDb();
+    b.micSilentDb  = stackchan::events::micSilentDb();
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
         ESP_LOGW(TAG, "cannot open NVS; settings last until reboot");

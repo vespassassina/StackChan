@@ -222,7 +222,7 @@ void Hal::xiaozhi_mcp_init()
         "Change options; only the arguments you pass change; returns the options as JSON. "
         "quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking (camera + face following; off frees RAM): \"true\" or \"false\", empty keeps. "
         "quiet_seconds 10..3600 (idle time before no-talking mode), barge_gap_ms 0..10000 (barge-in deaf time after a "
-        "reply starts), -1 keeps. Barge-in has no echo cancel: use it in a quiet room.",
+        "reply starts), -1 keeps. Barge-in needs echo cancel (Audio settings).",
         PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
                       Property("quiet_seconds", kPropertyTypeInteger, -1, -1, 3600),
                       Property("barge_in", kPropertyTypeString, std::string("")),

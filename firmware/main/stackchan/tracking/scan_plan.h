@@ -1,4 +1,5 @@
 #pragma once
+#include "stackchan/motion/motion_limits.h"
 
 namespace stackchan::tracking {
 
@@ -15,10 +16,10 @@ struct ScanPose {
 // on the sweep and, at the end, turns to the nearest (largest) one.
 constexpr int kScanLeft      = -600;
 constexpr int kScanRight     = 600;
-constexpr int kScanPitches[] = {450, 300};
+constexpr int kScanPitches[] = {450};
 constexpr int kScanPasses    = sizeof(kScanPitches) / sizeof(kScanPitches[0]);
-constexpr int kScanRepoMs    = 1600;  // swing back to the left stop
-constexpr int kScanSweepMs   = 3500;  // the left to right sweep (about 34 deg/s)
+constexpr int kScanRepoMs    = 3000;  // swing to the left stop, gently (D-055)
+constexpr int kScanSweepMs   = 4500;  // the left to right sweep (about 27 deg/s, D-055)
 constexpr int kScanPassMs    = kScanRepoMs + kScanSweepMs;
 constexpr int kScanSpeed     = 200;   // servo speed for the other moves (tracking uses 300)
 
@@ -44,8 +45,8 @@ inline bool scanPoseAt(int elapsedMs, ScanPose& out, bool* sweeping = nullptr)
 // step per tick, so speed ramps up and down instead of switching on and off. Units/s, seconds.
 struct ScanSmoother {
     float pos = 0, vel = 0;
-    static constexpr float kMaxVel  = 500.f;   // 50 deg/s
-    static constexpr float kMaxAcc  = 600.f;   // reaches full speed in under a second
+    static constexpr float kMaxVel  = motion::kServoMaxSpeed;  // global limits (D-056)
+    static constexpr float kMaxAcc  = motion::kServoMaxAccel;
     static constexpr float kGain    = 6.f;
     void reset(float p) { pos = p; vel = 0; }
     void step(float target, float dt)

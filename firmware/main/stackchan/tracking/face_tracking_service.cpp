@@ -25,6 +25,7 @@ static const char* TAG = "face_track";
 static std::atomic<bool> g_run{false};
 static std::atomic<bool> g_alive{false};
 static std::atomic<int64_t> g_holdUntil{0};
+static std::atomic<bool> g_ownsLock{false};  // D-057: a gesture may play over tracking
 static std::atomic<int64_t> g_scanStart{0};    // esp_timer us the scan began; 0 = no scan running
 
 // The scan target moves every 50 ms, independent of the slow camera loop: re-aiming only once
@@ -65,7 +66,7 @@ constexpr int kW         = 320;
 constexpr int kH         = 240;
 constexpr int kPeriodMs  = 100;  // inference adds its own time
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
-constexpr int kSpeed     = 700;
+constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robot
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
 constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xa8;
@@ -220,8 +221,7 @@ static void task(void*)
             auto out          = tracker.update(ex, ey, seen || coast, dt);
             // Triggers: touch/explicit request, wake word (device turns to listening).
             const bool listening = Application::GetInstance().GetDeviceState() == kDeviceStateListening;
-            const bool wake = listening && !wasListening;
-            if (g_search.exchange(false) || wake) {
+            if (g_search.exchange(false)) {  // explicit request only; speech must not start a scan
                 // Already on a face: stay on it (an interaction must not scan away from the user).
                 searching   = !seen;
                 searchStart = now;
@@ -255,9 +255,11 @@ static void task(void*)
                 if (engaged && !GetStackChan().motion().isModifyLocked()) {
                     GetStackChan().motion().setModifyLock(true);
                     modifyLocked = true;
+                    g_ownsLock   = true;
                 } else if (!engaged) {
                     GetStackChan().motion().setModifyLock(false);
                     modifyLocked = false;
+                    g_ownsLock   = false;
                 }
             }
             g_scanStart = (searching && now >= g_holdUntil.load()) ? searchStart : 0;
@@ -346,6 +348,7 @@ void setFaceTrackingEnabled(bool on)
 }
 bool faceTrackingEnabled() { return g_enabled; }
 
+bool holdsMotionLock() { return g_ownsLock; }
 void holdOff(int ms) { g_holdUntil = esp_timer_get_time() + (int64_t)ms * 1000; noteActivity(); }
 
 void noteActivity()

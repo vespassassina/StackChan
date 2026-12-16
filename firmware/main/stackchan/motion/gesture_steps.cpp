@@ -12,17 +12,19 @@ namespace stackchan::motion {
 
 std::vector<GestureStep> gestureSteps(Gesture gesture)
 {
-    constexpr int dip = kRestPitch - 55;
+    // D-057: sized for the global limits (motion_limits.h). Each step gets its hold to arrive.
+    constexpr int dip = kRestPitch - 90;
     switch (gesture) {
         case Gesture::Nod:
             return {
-                {kRestYaw, dip, 250, 350},       {kRestYaw, kRestPitch, 250, 350},
-                {kRestYaw, dip, 250, 350},       {kRestYaw, kRestPitch, 200, 300},
+                {kRestYaw, dip, 250, 1050},       {kRestYaw, kRestPitch, 250, 1050},
+                {kRestYaw, dip, 250, 1050},       {kRestYaw, kRestPitch, 250, 1050},
             };
         case Gesture::Shake:
+            // One full left-right swing: a second one took 5 s under the limits.
             return {
-                {-130, kRestPitch, 280, 350},    {130, kRestPitch, 280, 420},
-                {-130, kRestPitch, 280, 420},    {kRestYaw, kRestPitch, 220, 300},
+                {-85, kRestPitch, 280, 1050},    {85, kRestPitch, 280, 1450},
+                {kRestYaw, kRestPitch, 220, 1050},
             };
         case Gesture::Think:
             // Look up and to the robot's left, and stay there. The modifier goes home.
@@ -33,8 +35,8 @@ std::vector<GestureStep> gestureSteps(Gesture gesture)
         case Gesture::Meh:
             // Slow half-shake with a small droop: "so-so".
             return {
-                {-70, kRestPitch - 30, 120, 500}, {70, kRestPitch - 30, 120, 500},
-                {kRestYaw, kRestPitch, 140, 300},
+                {-70, kRestPitch - 30, 120, 950}, {70, kRestPitch - 30, 120, 1350},
+                {kRestYaw, kRestPitch, 140, 950},
             };
     }
     return {};
@@ -94,7 +96,15 @@ bool gestureForReply(std::string_view text, Gesture& out)
 {
     auto t = lower(text);
     size_t i = 0;
-    while (i < t.size() && !std::isalpha(static_cast<unsigned char>(t[i])) && (unsigned char)t[i] < 0x80) i++;
+    // Skip spaces, punctuation and leading emoji or symbols (D-053). UTF-8 leads 0xE2 and up are symbols,
+    // emoji, variation selectors and joiners; lower leads are letters ("sì", "è") and stop the skip.
+    while (i < t.size()) {
+        const auto c = static_cast<unsigned char>(t[i]);
+        if (c < 0x80 && !std::isalpha(c)) { i++; continue; }
+        if (c < 0xE2) break;
+        i++;
+        while (i < t.size() && (static_cast<unsigned char>(t[i]) & 0xC0) == 0x80) i++;  // continuation bytes
+    }
     t = t.substr(i);
     auto starts = [&](const char* w) {
         const size_t n = std::strlen(w);
@@ -104,6 +114,7 @@ bool gestureForReply(std::string_view text, Gesture& out)
     auto after = [&](const char* w) {  // the text following word w
         return t.substr(std::strlen(w));
     };
+    if ((starts("never") && t.compare(0, 10, "never mind") != 0) || starts("nah")) { out = Gesture::Shake; return true; }
     if (starts("no") || starts("nope")) {
         auto rest = after(starts("nope") ? "nope" : "no");
         for (const char* ok : {"problem", "worries", "worry", "doubt", "idea", "matter", "need"}) {

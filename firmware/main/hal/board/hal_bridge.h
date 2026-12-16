@@ -68,6 +68,9 @@ uint8_t board_get_speaker_volume();
 void app_play_sound(const std::string_view& sound);
 // Barge-in: voice detection while the robot speaks; gap_ms = deaf time after a reply starts.
 void app_set_barge_in(bool enabled, uint32_t gap_ms);
+// Audio settings (D-052): device echo cancel on or off; mic gain while speaking and otherwise, dB.
+void app_set_aec(bool on);
+void app_set_mic_gains(int speaking_db, int silent_db);
 // Tell the agent something happened (sent as user text). Only acts while a conversation is open.
 // The wake-word "wowoop" (interaction starts) and its downward twin (interaction ends).
 /** True while speech audio is really playing: mouth sync. */
@@ -78,5 +81,8 @@ void app_wake();  // start an interaction (popup + listening), as the wake word 
 void app_play_popup();
 void app_play_popdown();
 void app_notify_agent(const std::string& text);
+bool app_listening();                // listening for the user, not speaking
+int64_t app_last_user_speech_us();   // when the user last said something (not our event echo); 0 = never
+void app_end_listening();            // close a listening session; a reply in progress is left alone
 
 }  // namespace hal_bridge

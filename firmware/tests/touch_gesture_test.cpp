@@ -65,9 +65,23 @@ int main()
         g.lift(200);
         assert(g.log.empty());
     }
+    {  // one pad at full strength for 250 ms is a ghost (measured 60-324 ms, mostly ~100): no touch
+        Rig g;
+        g.hold(0, 250);
+        g.lift(200);
+        g.hold(1, 250);
+        g.lift(200);
+        assert(g.log.empty());
+    }
+    {  // two pads at full strength is a hand: it counts fast, at 100 ms
+        Rig g;
+        for (int i = 0; i < 3; i++) g.feed(3, 3, 0);
+        assert(g.count(Gesture::Press) == 1);
+        g.lift(100);
+    }
     {  // plain tap
         Rig g;
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(100);
         assert(g.count(Gesture::Press) == 1);
         assert(g.count(Gesture::Release) == 1);
@@ -77,18 +91,18 @@ int main()
     }
     {  // double tap
         Rig g;
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(150);
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 1);
     }
     {  // two taps too far apart are two taps, not a double
         Rig g;
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(600);
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 0);
@@ -96,7 +110,7 @@ int main()
     {  // three quick taps: one double, the third starts over
         Rig g;
         for (int i = 0; i < 3; i++) {
-            g.hold(0, 150);
+            g.hold(0, 350);
             g.lift(100);
         }
         assert(g.count(Gesture::Tap) == 3);
@@ -153,7 +167,7 @@ int main()
     }
     {  // a swipe between taps breaks the double tap
         Rig g;
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(100);
         g.stroke(+1);
         g.lift(100);
@@ -161,7 +175,7 @@ int main()
     }
     {  // a long hold after a tap is not a double tap
         Rig g;
-        g.hold(0, 150);
+        g.hold(0, 350);
         g.lift(100);
         g.hold(0, 1200);
         g.lift(100);
@@ -172,6 +186,45 @@ int main()
         Rig g;
         g.lift(1000);
         assert(g.log.empty());
+    }
+    // Gate: servo lockout, re-arm, stuck pads (D-049)
+    {  // pads stuck on through a head move: one press, not a press after every move
+        Recognizer r; Gate gate; uint32_t t = 1000; int presses = 0;
+        auto step = [&](bool quiet) {
+            t += 50;
+            uint8_t in[3] = {3, 3, 0}, f[3]; Gesture out[kMaxEvents];
+            gate.filter(in, quiet, t, f);
+            int n = r.update(f, t, out);
+            for (int i = 0; i < n; i++) presses += out[i] == Gesture::Press;
+        };
+        for (int i = 0; i < 10; i++) step(true);   // stuck on: first press
+        for (int i = 0; i < 20; i++) step(false);  // head moves
+        for (int i = 0; i < 40; i++) step(true);   // quiet, still stuck
+        assert(presses == 1);
+    }
+    {  // after a move, a clear read re-arms: a real touch counts
+        Recognizer r; Gate gate; uint32_t t = 1000; int presses = 0;
+        auto step = [&](int v, bool quiet) {
+            t += 50;
+            uint8_t in[3] = {0, (uint8_t)v, 0}, f[3]; Gesture out[kMaxEvents];
+            gate.filter(in, quiet, t, f);
+            int n = r.update(f, t, out);
+            for (int i = 0; i < n; i++) presses += out[i] == Gesture::Press;
+        };
+        for (int i = 0; i < 10; i++) step(0, false);
+        for (int i = 0; i < 2; i++) step(0, true);
+        for (int i = 0; i < 10; i++) step(3, true);
+        assert(presses == 1);
+    }
+    {  // a pad on for 8 s asks for recalibration, once
+        Gate gate; uint32_t t = 1000; int recal = 0;
+        for (int i = 0; i < 180; i++) {  // 9 s
+            t += 50;
+            uint8_t in[3] = {3, 0, 0}, f[3];
+            gate.filter(in, true, t, f);
+            recal += gate.takeRecalibrate();
+        }
+        assert(recal == 1);
     }
     std::puts("touch_gesture_test passed");
     return 0;

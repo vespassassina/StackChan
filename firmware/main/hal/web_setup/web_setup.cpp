@@ -1,5 +1,6 @@
 #include "web_setup.h"
 #include <stackchan/events/wake.h>
+#include <stackchan/modifiers/behaviour_codec.h>
 #include "web_setup_page.h"
 #include <cJSON.h>
 #include <errno.h>
@@ -195,7 +196,8 @@ bool authorised(httpd_req_t* req, esp_err_t* sent)
     if (a == ws::Auth::Ok) return true;
     if (a == ws::Auth::Locked) {
         if (!s_locked.exchange(true)) {
-            ESP_LOGW(TAG, "3 wrong keys: web setup locked");
+            ESP_LOGW(TAG, "3 wrong keys: web setup locked, key dropped");
+            Settings("websetup", true).EraseKey("key");  // D-059: the next visit makes a new key
             stopLater();
         }
         *sent = err(req, "403 Forbidden", "locked after 3 wrong keys; open Web setup on the robot again");
@@ -257,7 +259,6 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddStringToObject(nt, "gw", sip.gw.c_str());
     cJSON_AddStringToObject(nt, "dns", sip.dns.c_str());
     cJSON* dv = cJSON_AddObjectToObject(o, "device");
-    cJSON_AddNumberToObject(dv, "volume", GetHAL().getSpeakerVolume());
     cJSON_AddStringToObject(dv, "tz", GetHAL().getTimezone().c_str());
     auto xc = GetHAL().getXiaozhiConfig();
     cJSON_AddNumberToObject(dv, "idle_min", xc.idleShutdownTimeSeconds / 60);
@@ -277,10 +278,15 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(bh, "night", stackchan::sensors::nightDimEnabled.load());
     cJSON_AddBoolToObject(bh, "quiet", stackchan::events::quietEnabled());
     cJSON_AddNumberToObject(bh, "quiet_secs", stackchan::events::quietSecs());
-    cJSON_AddBoolToObject(bh, "barge", stackchan::events::bargeIn());
-    cJSON_AddNumberToObject(bh, "barge_gap", stackchan::events::bargeGapMs());
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
     cJSON_AddBoolToObject(bh, "face", stackchan::tracking::faceTrackingEnabled());
+    cJSON* au = cJSON_AddObjectToObject(o, "audio");  // D-052
+    cJSON_AddNumberToObject(au, "volume", GetHAL().getSpeakerVolume());
+    cJSON_AddBoolToObject(au, "aec", stackchan::events::aec());
+    cJSON_AddBoolToObject(au, "barge", stackchan::events::bargeIn());
+    cJSON_AddNumberToObject(au, "barge_gap", stackchan::events::bargeGapMs());
+    cJSON_AddNumberToObject(au, "mic_speak", stackchan::events::micSpeakDb());
+    cJSON_AddNumberToObject(au, "mic_silent", stackchan::events::micSilentDb());
     return send(req, "200 OK", o);
 }
 
@@ -376,15 +382,12 @@ esp_err_t postHandler(httpd_req_t* req)
         return okReply(req);  // the robot may change address now; reload on the new one
     }
     if (path == "/api/device") {
-        int v = getInt(j.get(), "volume");
-        if (v < 0 || v > 100) return err(req, "200 OK", "volume: 0 to 100");
         std::string tz = getStr(j.get(), "tz");
         bool tzOk = false;
         for (const auto& t : stackchan::kTimezones) tzOk = tzOk || t.tz_posix == tz;
         if (!tzOk) return err(req, "200 OK", "unknown timezone");
         int idle = getInt(j.get(), "idle_min");
         if (idle < 0 || idle > 60 || idle % 5) return err(req, "200 OK", "power saving: 0 to 60 min, steps of 5");
-        GetHAL().setSpeakerVolume(v, true);
         if (tz != GetHAL().getTimezone()) GetHAL().setTimezone(tz);
         auto xc = GetHAL().getXiaozhiConfig();
         xc.idleShutdownTimeSeconds    = idle * 60;
@@ -403,12 +406,25 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::events::setQuietEnabled(on("quiet"));
         if (cJSON_IsNumber(cJSON_GetObjectItem(j.get(), "quiet_secs")))
             stackchan::events::setQuietSecs(getInt(j.get(), "quiet_secs"));
-        stackchan::events::setBargeIn(on("barge"));
-        if (cJSON_IsNumber(cJSON_GetObjectItem(j.get(), "barge_gap")))
-            stackchan::events::setBargeGapMs(getInt(j.get(), "barge_gap"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
         stackchan::tracking::setFaceTrackingEnabled(on("face"));
+        return okReply(req);
+    }
+    if (path == "/api/audio") {  // D-052
+        int v = getInt(j.get(), "volume"), gap = getInt(j.get(), "barge_gap");
+        int speak = getInt(j.get(), "mic_speak"), silent = getInt(j.get(), "mic_silent");
+        if (v < 0 || v > 100) return err(req, "200 OK", "volume: 0 to 100");
+        if (gap < 0 || gap > stackchan::kBargeGapMax) return err(req, "200 OK", "barge-in gap: 0 to 10000 ms");
+        if (speak < 0 || speak > stackchan::kMicGainMax || silent < 0 || silent > stackchan::kMicGainMax)
+            return err(req, "200 OK", "mic gain: 0 to 37 dB");
+        auto on = [&](const char* k) { return cJSON_IsTrue(cJSON_GetObjectItem(j.get(), k)); };
+        GetHAL().setSpeakerVolume(v, true);
+        stackchan::events::setBargeGapMs(gap);
+        stackchan::events::setBargeIn(on("barge"));
+        stackchan::events::setMicGains(speak, silent);
+        stackchan::events::setAec(on("aec"));
+        behaviour_store::save();
         return okReply(req);
     }
     if (path == "/api/m5") {
@@ -491,7 +507,12 @@ bool start()
     if (currentIp().empty()) return false;
     {
         std::lock_guard<std::mutex> l(s_mutex);
-        s_session = std::make_unique<ws::Session>(ws::generateKey([] { return esp_random(); }));
+        // D-059: the key is kept in NVS, so the page URL stays the same from visit to visit.
+        Settings st("websetup", true);
+        const std::string saved = st.GetString("key");
+        const std::string key   = ws::keyFor(saved, [] { return esp_random(); });
+        if (key != saved) st.SetString("key", key);
+        s_session = std::make_unique<ws::Session>(key);
         s_locked  = false;
     }
     xTaskCreate(startTask, "web_start", 4096, nullptr, 3, nullptr);

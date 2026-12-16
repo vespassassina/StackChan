@@ -98,6 +98,23 @@ int main()
         assert(maxDv <= ScanSmoother::kMaxAcc * 0.05f + 0.01f);
         assert(sm.pos < -595 && sm.pos > -605);
     }
+    // scan smoother: gentle head (D-055): top 35 deg/s, half a second or more to reach it,
+    // and the swing to the left stop still lands within the repositioning time
+    {
+        ScanSmoother sm;
+        sm.reset(0);
+        float maxV = 0;
+        int msToTop = -1;
+        for (int ms = 50; ms <= kScanRepoMs; ms += 50) {
+            sm.step(kScanLeft, 0.05f);
+            float v = sm.vel < 0 ? -sm.vel : sm.vel;
+            if (v > maxV) maxV = v;
+            if (msToTop < 0 && v >= ScanSmoother::kMaxVel * 0.97f) msToTop = ms;
+        }
+        assert(maxV <= stackchan::motion::kServoMaxSpeed + 0.01f);
+        assert(msToTop >= 900);
+        assert(sm.pos < kScanLeft + 30);
+    }
     // scan plan: starts centred, visits both sides, ends
     {
         ScanPose p;
@@ -107,7 +124,7 @@ int main()
         assert(scanPoseAt(kScanRepoMs + kScanSweepMs / 2, p, &sw) && sw && p.yaw > -50 && p.yaw < 50);  // mid sweep: centre
         int prev = -9999;                                                    // the sweep only ever goes right
         for (int t = kScanRepoMs; t < kScanPassMs; t += 50) { assert(scanPoseAt(t, p) && p.yaw >= prev); prev = p.yaw; }
-        assert(scanPoseAt(kScanPassMs + 1, p, &sw) && p.pitch == kScanPitches[1] && !sw);  // second pass, lower
+        assert(!scanPoseAt(kScanPassMs + 1, p, &sw));  // one pass only
         assert(!scanPoseAt(kScanPasses * kScanPassMs, p));
         assert(!scanPoseAt(-1, p));
     }

@@ -179,3 +179,13 @@ add_executable(quiet_test quiet_test.cpp)
 target_include_directories(quiet_test PRIVATE ../main)
 target_compile_features(quiet_test PRIVATE cxx_std_17)
 add_test(NAME quiet_test COMMAND $<TARGET_FILE:quiet_test>)
+
+add_executable(double_talk_test double_talk_test.cpp)
+target_include_directories(double_talk_test PRIVATE ../main)
+target_compile_features(double_talk_test PRIVATE cxx_std_17)
+add_test(NAME double_talk_test COMMAND $<TARGET_FILE:double_talk_test>)
+
+add_executable(motion_limits_test motion_limits_test.cpp)
+target_include_directories(motion_limits_test PRIVATE ../main)
+target_compile_features(motion_limits_test PRIVATE cxx_std_17)
+add_test(NAME motion_limits_test COMMAND $<TARGET_FILE:motion_limits_test>)

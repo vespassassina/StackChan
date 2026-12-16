@@ -22,9 +22,10 @@ enum class Gesture : uint8_t {
 struct Config {
     int min_intensity        = 3;    // 1-2 is a hand hovering or sensor drift, not a touch
     uint32_t min_press_ms    = 100;  // a blip shorter than this is sensor noise, not a touch
+    uint32_t min_single_ms   = 300;  // one still pad: ghosts last 60-324 ms, a finger 300+ (D-048)
     int swipe_threshold      = 40;   // position delta, -100..100 scale
-    uint32_t tap_max_ms      = 400;  // longer than this is a hold, not a tap
-    uint32_t double_gap_ms   = 350;  // max release-to-press gap for a double
+    uint32_t tap_max_ms      = 600;  // longer than this is a hold, not a tap
+    uint32_t double_gap_ms   = 650;  // max release-to-press gap for a double (press waits min_single_ms)
     uint32_t long_press_ms   = 800;
     uint32_t double_swipe_ms = 900;  // max swipe-to-swipe gap
 };
@@ -44,6 +45,8 @@ private:
     State _state            = State::Idle;
     bool _candidate         = false;  // touched, not yet long enough to count
     uint32_t _candidate_ms  = 0;
+    int _candidate_pos      = 0;
+    bool _candidate_multi   = false;  // 2+ pads, or the touch moved: a hand, not a ghost
     int _start_pos          = 0;
     uint32_t _press_ms      = 0;
     bool _long_fired        = false;
@@ -53,6 +56,24 @@ private:
     int _last_swipe_dir     = 0;  // +1 forward, -1 backward
     uint32_t _last_swipe_ms = 0;
     bool _have_swipe        = false;
+};
+
+// Sits before the recognizer (D-049). While the head moves (quiet == false)
+// the pads read as no touch. After a move a touch counts only once the pads
+// have read clear: a drifted, stuck-on pad cannot press again after every move.
+// A pad on for stuck_ms asks once for a sensor recalibration.
+class Gate {
+public:
+    explicit Gate(uint32_t stuck_ms = 8000) : _stuck_ms(stuck_ms) {}
+    void filter(const uint8_t in[3], bool quiet, uint32_t now_ms, uint8_t out[3]);
+    bool takeRecalibrate();  // true once per stuck episode
+
+private:
+    uint32_t _stuck_ms;
+    bool _armed      = true;
+    bool _on         = false;
+    uint32_t _on_ms  = 0;
+    bool _recal      = false;
 };
 
 }  // namespace stackchan::touch

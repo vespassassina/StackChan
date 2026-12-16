@@ -10,9 +10,12 @@ using namespace uitk;
 
 namespace stackchan::motion {
 
+// Gentler head: lower stiffness = less acceleration and top speed, less noise into the head touch pads (D-048).
+static constexpr float kSpeedScale = 0.7f;
+
 static SpringOptions_t _default_spring_options = {
-    .stiffness = 170.0,
-    .damping   = 26.0,
+    .stiffness = 90.0,  // was 170
+    .damping   = 19.0,  // was 26; 2*sqrt(k), critically damped
 
     .mass     = 1.0,
     .velocity = 0.0,
@@ -30,6 +33,7 @@ void Servo::init()
     apply_default_spring_options();
 
     _angle_anim.teleport(getCurrentAngle());
+    _limiter.reset(_angle_anim.directValue());
     update();
 
     setTorqueEnabled(false);
@@ -43,10 +47,14 @@ void Servo::update()
     }
     _last_tick = GetHAL().millis();
 
-    // Apply animation
+    // Spring gives the wanted path; the global limiter decides what the servo gets (D-056)
     if (!_angle_anim.done()) {
         _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
-        set_angle_impl(static_cast<int>(_angle_anim.directValue()));
+    }
+    float target = _angle_anim.done() ? (float)_angle_anim.end : _angle_anim.directValue();
+    if (!_angle_anim.done() || !_limiter.settled(target)) {
+        _limiter.step(target, 0.02f);
+        set_angle_impl(static_cast<int>(lroundf(_limiter.pos)));
     }
 
     // Snap to target angle when animation ends
@@ -92,17 +100,16 @@ void Servo::drive(int angle)
     angle = uitk::clamp(angle, _angle_limit.x, _angle_limit.y);
     _angle_anim.teleport(angle);
     _snap_to_target_on_rest = false;
-    set_angle_impl(angle);
 }
 
 int Servo::getCurrentAngle()
 {
-    return _angle_anim.directValue();
+    return static_cast<int>(lroundf(_limiter.pos));
 }
 
 bool Servo::isMoving()
 {
-    return _angle_anim.done() == false || is_moving_impl();
+    return _angle_anim.done() == false || !_limiter.settled(_angle_anim.end) || is_moving_impl();
 }
 
 void Servo::apply_default_spring_options()
@@ -118,7 +125,9 @@ void Servo::update_angle_anim_target(int angle)
     angle = uitk::clamp(angle, _angle_limit.x, _angle_limit.y);
 
     if (_auto_angle_sync_enabled) {
-        _angle_anim.teleport(getCurrentAngle());  // Use current angle as start
+        int now = getCurrentAngle();
+        _angle_anim.teleport(now);  // Use current angle as start
+        if (_limiter.vel == 0.f) _limiter.reset(now);  // at rest: follow a hand-moved head, no snap back
     }
     _angle_anim             = angle;  // Apply new target
     _snap_to_target_on_rest = true;
@@ -128,12 +137,14 @@ void Servo::stop_motion_at_angle(int angle)
 {
     angle = uitk::clamp(angle, _angle_limit.x, _angle_limit.y);
     _angle_anim.teleport(angle);
+    _limiter.reset(angle);
     _snap_to_target_on_rest = false;
 }
 
 uitk::SpringOptions_t Servo::map_speed_to_spring_options(int speed)
 {
     speed = uitk::clamp(speed, 0, 1000);
+    speed = static_cast<int>(speed * kSpeedScale);  // global slow-down (D-048)
 
     // 1. 计算 Stiffness (刚度)
     // 使用二次方映射: k = k_min + (speed/1000)^2 * k_range

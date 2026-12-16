@@ -7,6 +7,9 @@
 #include <iostream>
 #include <string_view>
 #include <stackchan/motion/gesture_steps.h>
+#include <stackchan/motion/motion_limits.h>
+#include <cmath>
+#include <algorithm>
 
 namespace {
 
@@ -88,7 +91,7 @@ void testEveryGestureEndsAtRest()
 void testTotalDuration()
 {
     expect(gestureDurationMs(Gesture::Nod) > 0, "duration positive");
-    expect(gestureDurationMs(Gesture::Nod) < 4000, "nod is short");
+    expect(gestureDurationMs(Gesture::Nod) < 4500, "nod is short (two dips under the D-056 limits)");
 }
 
 void testParseName()
@@ -119,6 +122,16 @@ void testReplyMapping()
 {
     Gesture g;
     expect(gestureForReply("Yes, it is.", g) && g == Gesture::Nod, "yes nods");
+    // Replies often open with an emoji (D-053): skip it.
+    expect(gestureForReply("\xF0\x9F\x98\x8A Yes, of course!", g) && g == Gesture::Nod, "emoji then yes nods");
+    expect(gestureForReply("\xE2\x9C\x85 Sure thing", g) && g == Gesture::Nod, "check mark then sure nods");
+    expect(gestureForReply("\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBB Yeah", g) && g == Gesture::Nod, "skin-tone thumbs up then yeah nods");
+    expect(gestureForReply("\xE2\x9D\xA4\xEF\xB8\x8F no way", g) && g == Gesture::Shake, "heart+VS16 then no shakes");
+    expect(gestureForReply("\xF0\x9F\x99\x85 Never.", g) && g == Gesture::Shake, "emoji then never shakes");
+    expect(gestureForReply("Nah, not today", g) && g == Gesture::Shake, "nah shakes");
+    expect(!gestureForReply("Never mind, here it is", g), "never mind is not never");
+    expect(!gestureForReply("\xF0\x9F\x98\x8A Hello there", g), "emoji then plain text: nothing");
+    expect(gestureForReply("S\xC3\xAC, certo", g) && g == Gesture::Nod, "si still nods");
     expect(gestureForReply("  \"Yeah sure", g) && g == Gesture::Nod, "yeah after quote nods");
     expect(gestureForReply("No, it is not.", g) && g == Gesture::Shake, "no shakes");
     expect(gestureForReply("Nope.", g) && g == Gesture::Shake, "nope shakes");
@@ -134,6 +147,33 @@ void testReplyMapping()
 
 }  // namespace
 
+// D-057: under the global speed and acceleration limits, each step must get most of the way
+// to its pose inside its hold, or the gesture shrinks to a twitch.
+void testEveryStepReachesItsPoseUnderTheLimits()
+{
+    for (auto g : {Gesture::Nod, Gesture::Shake, Gesture::Meh}) {
+        RateLimiter yaw, pitch;
+        yaw.reset(kRestYaw);
+        pitch.reset(kRestPitch);
+        for (auto& s : gestureSteps(g)) {
+            float dy = std::fabs(s.yaw - yaw.pos), dp = std::fabs(s.pitch - pitch.pos);
+            for (uint32_t t = 0; t < s.holdMs; t += 20) {
+                yaw.step(s.yaw, 0.02f);
+                pitch.step(s.pitch, 0.02f);
+            }
+            expect(std::fabs(s.yaw - yaw.pos) <= 0.15f * dy + 1, "yaw step reached within its hold");
+            expect(std::fabs(s.pitch - pitch.pos) <= 0.15f * dp + 1, "pitch step reached within its hold");
+        }
+    }
+}
+
+void testNodIsClearlyVisible()
+{
+    int lo = 9999, hi = -9999;
+    for (auto& s : gestureSteps(Gesture::Nod)) { lo = std::min(lo, s.pitch); hi = std::max(hi, s.pitch); }
+    expect(hi - lo >= 90, "nod dips at least 9 degrees");
+}
+
 int main()
 {
     testAllGesturesStayInServoLimits();
@@ -145,6 +185,8 @@ int main()
     testParseName();
     testEmotionMapping();
     testReplyMapping();
+    testEveryStepReachesItsPoseUnderTheLimits();
+    testNodIsClearlyVisible();
     std::cout << "gesture_steps_test passed\n";
     return 0;
 }

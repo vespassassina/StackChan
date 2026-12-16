@@ -16,7 +16,14 @@ void setBargeIn(bool on);
 bool bargeIn();
 void setBargeGapMs(int ms);  // 0 to 10000
 int bargeGapMs();
+// Audio (D-052): device echo cancel, and mic gain while the robot speaks and otherwise (0 to 37 dB).
+void setAec(bool on);
+bool aec();
+void setMicGains(int speakingDb, int silentDb);
+int micSpeakDb();
+int micSilentDb();
 void interaction();  // a real interaction happened: leaves quiet mode
+void conversationTick();  // update loop: pokes on real talk, ends a silent listen once quiet (D-050)
 void onTouch();     // head touched: stop alarm, else white blink + greeting
 void onHandNear();  // hand over the sensor: stop alarm, else greeting
 void onPet();       // stroked or held: dark-pink glow

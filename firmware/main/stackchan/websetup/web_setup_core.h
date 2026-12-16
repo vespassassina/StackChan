@@ -20,6 +20,16 @@ std::string generateKey(Rand rand32)
     return k;
 }
 
+// D-059: one key kept across visits, so a bookmarked page keeps working. A saved key that is not
+// 8 alphabet symbols (none yet, or erased by a lockout) is replaced by a fresh one.
+template <typename Rand>
+std::string keyFor(std::string_view saved, Rand rand32)
+{
+    bool ok = saved.size() == kKeyLen;
+    for (char c : saved) ok = ok && local_api::kAlphabet.find(c) != std::string_view::npos;
+    return ok ? std::string(saved) : generateKey(rand32);
+}
+
 enum class Auth { Ok, Bad, Locked };
 
 // One visit to the Web setup screen = one Session. Three wrong keys in a row lock it for good.

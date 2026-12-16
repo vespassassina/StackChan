@@ -19,6 +19,8 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
     int mx;
     int pos       = position(intensity, mx);
     bool touched  = mx >= _cfg.min_intensity;
+    int pads      = (intensity[0] >= _cfg.min_intensity) + (intensity[1] >= _cfg.min_intensity) +
+               (intensity[2] >= _cfg.min_intensity);
     auto emit     = [&](Gesture g) {
         if (n < kMaxEvents) out[n++] = g;
     };
@@ -28,9 +30,15 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
             if (!touched) {
                 _candidate = false;
             } else if (!_candidate) {
-                _candidate    = true;
-                _candidate_ms = now_ms;
-            } else if (now_ms - _candidate_ms >= _cfg.min_press_ms) {
+                _candidate       = true;
+                _candidate_ms    = now_ms;
+                _candidate_pos   = pos;
+                _candidate_multi = false;
+            } else {
+                int moved = pos - _candidate_pos;
+                if (pads >= 2 || moved > _cfg.swipe_threshold || moved < -_cfg.swipe_threshold) _candidate_multi = true;
+                uint32_t need = _candidate_multi ? _cfg.min_press_ms : _cfg.min_single_ms;
+                if (now_ms - _candidate_ms < need) break;
                 _candidate  = false;
                 _state      = State::Touched;
                 _start_pos  = pos;
@@ -90,6 +98,33 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
             break;
     }
     return n;
+}
+
+void Gate::filter(const uint8_t in[3], bool quiet, uint32_t now_ms, uint8_t out[3])
+{
+    bool any = in[0] || in[1] || in[2];
+    if (!any) {
+        _on = false;
+    } else if (!_on) {
+        _on = true;
+        _on_ms = now_ms;
+    } else if (now_ms - _on_ms >= _stuck_ms) {
+        _recal = true;
+        _on_ms = now_ms;  // ask again only after another stuck_ms
+    }
+
+    if (!quiet) _armed = false;
+    else if (!any) _armed = true;
+
+    bool pass = quiet && _armed;
+    for (int k = 0; k < 3; k++) out[k] = pass ? in[k] : 0;
+}
+
+bool Gate::takeRecalibrate()
+{
+    bool r = _recal;
+    _recal = false;
+    return r;
 }
 
 }  // namespace stackchan::touch

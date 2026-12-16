@@ -2,6 +2,10 @@
 #include <cassert>
 #include <cstdio>
 using stackchan::events::QuietClock;
+using stackchan::events::isEventEcho;
+using stackchan::events::shouldEndSession;
+using stackchan::events::WakeSource;
+using stackchan::events::startsTalk;
 int main()
 {
     QuietClock q;
@@ -16,5 +20,22 @@ int main()
     assert(!q.quiet(900000));              // switching off ends it
     q.setEnabled(true, 0xFFFFFF00u);
     assert(q.quiet(0xFFFFFF00u + 120000u));  // millis wrap-around
+    // The server echoes our own event text back as speech: not the user.
+    assert(isEventEcho("The user just waved at you", "The user just waved at you."));
+    assert(isEventEcho("the user just touched you.", "The user just touched you."));
+    assert(!isEventEcho("hello there", "The user just waved at you."));
+    assert(!isEventEcho("The user just waved", "The user just waved at you."));
+    assert(!isEventEcho("anything", ""));  // no event sent yet: it is the user
+    // Quiet ends a listening session; never a speaking one, never when not quiet.
+    assert(shouldEndSession(true, true));
+    assert(!shouldEndSession(true, false));
+    assert(!shouldEndSession(false, true));
+    // D-058: only deliberate acts start a conversation. A single head press or a hand near the
+    // sensor fire by accident (phantom pads, leaning in), so they never wake the agent.
+    assert(startsTalk(WakeSource::WakeWord));
+    assert(startsTalk(WakeSource::DoubleTap));
+    assert(startsTalk(WakeSource::ScreenTap));
+    assert(!startsTalk(WakeSource::HeadPress));
+    assert(!startsTalk(WakeSource::HandNear));
     printf("quiet_test ok\n");
 }

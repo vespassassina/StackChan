@@ -226,6 +226,29 @@ void interaction()
     g_quiet.poke(GetHAL().millis());
     stackchan::tracking::noteActivity();  // wakes the face tracker if it was unloaded
 }
+
+// D-050: only real conversation keeps no-talking mode away; an open but silent listen does not.
+void conversationTick()
+{
+    static bool wasIdle = true;
+    static int64_t seenSpeech = 0;
+    const bool idle = hal_bridge::is_xiaozhi_idle();
+    if (wasIdle && !idle) interaction();  // a session just started: wake word, screen tap, touch, wave
+    wasIdle = idle;
+    if (!idle && hal_bridge::audio_output_active()) interaction();  // the robot is talking (not the end chime)
+    const int64_t spoke = hal_bridge::app_last_user_speech_us();
+    if (spoke != seenSpeech) {
+        seenSpeech = spoke;
+        interaction();  // the user said something
+    }
+    if (shouldEndSession(quiet(), hal_bridge::app_listening())) {
+        static Cooldown once(2000);  // the close is asynchronous; don't queue a pile of them
+        if (once.allow(GetHAL().millis())) {
+            trace("quiet", "end listening");
+            hal_bridge::app_end_listening();
+        }
+    }
+}
 static int g_quietSecs = 120, g_bargeGap = 2000;
 static bool g_bargeIn = false;
 void setQuietSecs(int s)
@@ -246,6 +269,22 @@ void setBargeGapMs(int ms)
     hal_bridge::app_set_barge_in(g_bargeIn, (uint32_t)g_bargeGap);
 }
 int bargeGapMs() { return g_bargeGap; }
+static bool g_aec = true;
+static int g_micSpeak = 14, g_micSilent = 25;
+void setAec(bool on)
+{
+    g_aec = on;
+    hal_bridge::app_set_aec(on);
+}
+bool aec() { return g_aec; }
+void setMicGains(int speakingDb, int silentDb)
+{
+    g_micSpeak  = clampInt(speakingDb, 0, kMicGainMax);
+    g_micSilent = clampInt(silentDb, 0, kMicGainMax);
+    hal_bridge::app_set_mic_gains(g_micSpeak, g_micSilent);
+}
+int micSpeakDb() { return g_micSpeak; }
+int micSilentDb() { return g_micSilent; }
 
 void startAlarm()
 {
@@ -284,7 +323,8 @@ void onTouch()
         { trace("notify", "touched"); hal_bridge::app_notify_agent("The user just touched you."); }
         return;
     }
-    greet();
+    if (startsTalk(WakeSource::HeadPress)) greet();
+    else trace("greet", "skip: touch does not wake (D-058)");
 }
 
 void onPet()
@@ -331,7 +371,8 @@ void onHandNear()
         }
         return;
     }
-    greet();
+    if (startsTalk(WakeSource::HandNear)) greet();
+    else { stackchan::leds::playCue(stackchan::leds::Cue::Wave); trace("greet", "skip: wave does not wake (D-058)"); }
 }
 
 // Called from the update loop: repeat the sound, clear the LEDs at timeout.
@@ -362,7 +403,7 @@ static void _stackchan_update_task(void* param)
         GetStackChan().update();
         stackchan::leds::tick();
         stackchan::events::alarmTick();
-        if (!hal_bridge::is_xiaozhi_idle()) stackchan::events::interaction();  // a conversation counts
+        stackchan::events::conversationTick();
         {
             static uint32_t lastIdleTick = 0;
             const uint32_t nowMs = GetHAL().millis();

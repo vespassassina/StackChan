@@ -59,5 +59,14 @@ int main()
     assert(!hostOk("a:80"));
 
     std::puts("ok");
+    // D-059: the key is kept across visits. A saved key is reused; a missing or malformed one is replaced.
+    uint32_t m = 0;
+    auto gen = [&] { return m += 5; };
+    assert(keyFor("ABCD2345", gen) == "ABCD2345");
+    const std::string fresh = keyFor("", gen);
+    assert(fresh.size() == kKeyLen && fresh != "ABCD2345");
+    assert(keyFor("abc", gen).size() == kKeyLen);        // too short
+    assert(keyFor("ABCD234O", gen) != "ABCD234O");       // O is not in the alphabet
+    assert(keyFor("ABCD23456", gen) != "ABCD23456");     // too long
     return 0;
 }
