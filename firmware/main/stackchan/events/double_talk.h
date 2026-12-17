@@ -28,6 +28,7 @@ public:
         mic_ += kAlpha * (float(m / frames) - mic_);
         ref_ += kAlpha * (float(r / frames) - ref_);
         lastMicEnergy().store(mic_, std::memory_order_relaxed);
+        refActive().store(ref_ >= kRefFloor, std::memory_order_relaxed);
         ratio_.store(ref_ > 0 ? mic_ / ref_ : 0.0f);
         over_.store(ref_ < kRefFloor || mic_ > kRatio * ref_);
     }
@@ -37,6 +38,13 @@ public:
     {
         static std::atomic<float> e{0.0f};
         return e;
+    }
+
+    // True while speaker reference energy is above kRefFloor (used for 250 ms AEC bypass).
+    static std::atomic<bool>& refActive()
+    {
+        static std::atomic<bool> a{false};
+        return a;
     }
 
     // True when the mic holds more than the robot's own echo: the user, or no echo at all.

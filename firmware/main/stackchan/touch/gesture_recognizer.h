@@ -21,8 +21,8 @@ enum class Gesture : uint8_t {
 
 struct Config {
     int min_intensity        = 3;    // 1-2 is a hand hovering or sensor drift, not a touch
-    uint32_t min_press_ms    = 100;  // a blip shorter than this is sensor noise, not a touch
-    uint32_t min_single_ms   = 150;  // short enough for quick double-taps, still rejects <= 100 ms blips (D-076)
+    uint32_t min_press_ms    = 80;   // 2+ pads = real finger: snappy for quick double-taps (D-077)
+    uint32_t min_single_ms   = 350;  // 1 pad: ghosts measured up to 324 ms (D-048, D-077)
     int swipe_threshold      = 40;   // position delta, -100..100 scale
     uint32_t tap_max_ms      = 600;  // longer than this is a hold, not a tap
     uint32_t double_gap_ms   = 750;  // max release-to-second-touch gap for a double tap

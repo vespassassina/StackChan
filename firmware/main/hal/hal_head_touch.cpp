@@ -101,7 +101,8 @@ static void _head_touch_update_task(void* param)
                 stackchan::events::onTouch();
                 stackchan::tracking::requestFaceSearch();
             }
-            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward || events[i] == G::LongPress)
+            // Only real swipes across pads trigger onPet() (a stationary drifting pad can never swipe, D-077).
+            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward)
                 stackchan::events::onPet();
             // Two quick taps on the head: talk without the wake word.
             if (events[i] == G::DoubleTap) hal_bridge::toggle_xiaozhi_chat_state();

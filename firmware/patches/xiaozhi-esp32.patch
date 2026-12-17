@@ -1,14 +1,97 @@
+diff --git a/main/Kconfig.projbuild b/main/Kconfig.projbuild
+index 6a7c0fb5..a8f53a43 100644
+--- a/main/Kconfig.projbuild
++++ b/main/Kconfig.projbuild
+@@ -996,7 +996,7 @@ config USE_AUDIO_PROCESSOR
+ config USE_DEVICE_AEC
+     bool "Enable Device-Side AEC"
+     default n
+-        depends on USE_AUDIO_PROCESSOR && (BOARD_TYPE_ESP32_S3_BOX_3 || BOARD_TYPE_ESP32_S3_BOX || BOARD_TYPE_ESP32_S3_BOX_LITE \
++        depends on USE_AUDIO_PROCESSOR && (BOARD_TYPE_M5STACK_STACK_CHAN || BOARD_TYPE_ESP32_S3_BOX_3 || BOARD_TYPE_ESP32_S3_BOX || BOARD_TYPE_ESP32_S3_BOX_LITE \
+         || BOARD_TYPE_LICHUANG_DEV_S3 || BOARD_TYPE_RYMCU_BIGSMART || BOARD_TYPE_ESP32_S3_KORVO_2_V3 || BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_1_75|| BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_1_75C || BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_1_83\
+         || BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_2_06 || BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_4B || BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_4B || BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_4_3 || BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_5 \
+         || BOARD_TYPE_WAVESHARE_ESP32_P4_WIFI6_TOUCH_LCD_7B || BOARD_TYPE_CHD_ESP32S3_BOX \
 diff --git a/main/application.cc b/main/application.cc
-index 31de205..0aaa65c 100644
+index 31de2051..51a310e7 100644
 --- a/main/application.cc
 +++ b/main/application.cc
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,7 @@
++#include <string>
++namespace stackchan::events { void trace(const char*, const char*); }
  #include "application.h"
 +#include <hal/hal.h>
  #include "assets.h"
  #include "assets/lang_config.h"
  #include "audio_codec.h"
-@@ -442,13 +443,13 @@ void Application::CheckAssetsVersion() {
+@@ -11,6 +14,7 @@
+ #include "system_info.h"
+ #include "text_glyph_payload.h"
+ #include "websocket_protocol.h"
++#include "stackchan/events/quiet.h"
+ 
+ #include <driver/gpio.h>
+ #include <esp_log.h>
+@@ -239,6 +243,7 @@ void Application::Run() {
+ 
+         if (bits & MAIN_EVENT_SEND_AUDIO) {
+             while (auto packet = audio_service_.PopPacketFromSendQueue()) {
++                if (detect_only_) continue;  // barge-in listening: not for the server
+                 if (protocol_ && !protocol_->SendAudio(std::move(packet))) {
+                     // Drop the remaining packets. Leaving them in the queue would
+                     // stall the Opus codec task (it waits for queue space), which in
+@@ -256,6 +261,38 @@ void Application::Run() {
+         }
+ 
+         if (bits & MAIN_EVENT_VAD_CHANGE) {
++            if (barge_in_enabled_ && GetDeviceState() == kDeviceStateSpeaking) {
++                ESP_LOGI(TAG, "Barge-in VAD while speaking: voice=%d, %lld ms after speech start",
++                         (int)audio_service_.IsVoiceDetected(),
++                         (long long)((esp_timer_get_time() - speaking_since_us_) / 1000));
++            }
++            if (barge_in_enabled_ && GetDeviceState() == kDeviceStateSpeaking && !audio_service_.IsVoiceDetected()) {
++                // Voice stopped: an echo burst, not an interruption. Cancel the pending barge-in (D-046).
++                if (barge_in_timer_) esp_timer_stop(barge_in_timer_);
++            }
++            if (barge_in_enabled_ && GetDeviceState() == kDeviceStateSpeaking && audio_service_.IsVoiceDetected() &&
++                esp_timer_get_time() >= speaking_since_us_ + (int64_t)barge_in_gap_ms_ * 1000) {
++                // Fresh onset after the gap only: voice already running inside the gap is echo (D-048).
++                voice_onset_us_ = esp_timer_get_time();
++                // Echo is short; real speech persists. Check again in 350 ms.
++                esp_timer_handle_t& barge_timer = barge_in_timer_;
++                if (!barge_timer) {
++                    esp_timer_create_args_t a = {};
++                    a.callback = [](void* arg) {
++                        auto* app = static_cast<Application*>(arg);
++                        app->Schedule([app]() { app->BargeIn(); });
++                    };
++                    a.arg  = this;
++                    a.name = "barge_in";
++                    esp_timer_create(&a, &barge_timer);
++                }
++                esp_timer_stop(barge_timer);
++                // Sustained speech, and not before the gap is over.
++                int64_t wait_us = 350 * 1000;
++                int64_t left_us = (int64_t)barge_in_gap_ms_ * 1000 - (esp_timer_get_time() - speaking_since_us_);
++                if (left_us > wait_us) wait_us = left_us;
++                esp_timer_start_once(barge_timer, wait_us);
++            }
+             if (GetDeviceState() == kDeviceStateListening) {
+                 auto led = Board::GetInstance().GetLed();
+                 led->OnStateChanged();
+@@ -276,12 +313,6 @@ void Application::Run() {
+             auto display = Board::GetInstance().GetDisplay();
+             display->UpdateStatusBar();
+ 
+-            // Print debug info every 10 seconds
+-            if (clock_ticks_ % 10 == 0) {
+-                SystemInfo::PrintHeapStats();
+-                // SystemInfo::PrintTaskList();
+-                // SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000));
+-            }
+         }
+     }
+ }
+@@ -442,13 +473,13 @@ void Application::CheckAssetsVersion() {
  void Application::CheckNewVersion() {
      const int MAX_RETRY = 10;
      int retry_count = 0;
@@ -24,7 +107,17 @@ index 31de205..0aaa65c 100644
          auto check = ota_->CheckVersion();
          if (!check) {
              retry_count++;
-@@ -491,23 +492,24 @@ void Application::CheckNewVersion() {
+@@ -474,7 +505,8 @@ void Application::CheckNewVersion() {
+                 alert_message_length >= static_cast<int>(sizeof(buffer))) {
+                 snprintf(buffer, sizeof(buffer), "%s", err.Message());
+             }
+-            Alert(Lang::Strings::ERROR, buffer, "cloud_off", Lang::Sounds::OGG_EXCLAMATION);
++            // Silent: an alert here stops idle motion, flashes red and beeps on every retry.
++            ESP_LOGW(TAG, "Version check failed (no alert): %s", buffer);
+ 
+             ESP_LOGW(TAG, "Check new version failed, retry in %d seconds (%d/%d)", retry_delay,
+                      retry_count, MAX_RETRY);
+@@ -491,23 +523,24 @@ void Application::CheckNewVersion() {
          retry_delay = 10;  // Reset retry delay
  
          if (ota_->HasNewVersion()) {
@@ -57,7 +150,7 @@ index 31de205..0aaa65c 100644
          }
  
          // This will block the loop until the activation is done or timeout
-@@ -535,7 +537,12 @@ void Application::InitializeProtocol() {
+@@ -535,7 +568,12 @@ void Application::InitializeProtocol() {
  
      display->SetStatus(Lang::Strings::LOADING_PROTOCOL);
  
@@ -71,7 +164,7 @@ index 31de205..0aaa65c 100644
          protocol_ = std::make_unique<MqttProtocol>();
      } else if (ota_->HasWebsocketConfig()) {
          protocol_ = std::make_unique<WebsocketProtocol>();
-@@ -547,13 +554,20 @@ void Application::InitializeProtocol() {
+@@ -547,13 +585,23 @@ void Application::InitializeProtocol() {
      protocol_->OnConnected([this]() { DismissAlert(); });
  
      protocol_->OnNetworkError([this](const std::string& message) {
@@ -90,12 +183,15 @@ index 31de205..0aaa65c 100644
 +#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
 +        audio_service_.ObserveReplyPacket(*packet, speaking);
 +#endif
-+        if (speaking) {
++        if (speaking && first_audio_pending_.exchange(false)) {
++            speaking_since_us_ = esp_timer_get_time();  // the gap counts from the first sound, not the state change
++        }
++        if (speaking && !aborted_) {  // after an abort the server may still stream: drop it
 +            audio_service_.PushPacketToDecodeQueue(std::move(packet), prefer_websocket);
          }
      });
  
-@@ -568,6 +582,9 @@ void Application::InitializeProtocol() {
+@@ -568,6 +616,9 @@ void Application::InitializeProtocol() {
      });
  
      protocol_->OnAudioChannelClosed([this, &board]() {
@@ -105,7 +201,7 @@ index 31de205..0aaa65c 100644
          board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
          Schedule([this]() {
              auto display = Board::GetInstance().GetDisplay();
-@@ -622,11 +639,17 @@ void Application::InitializeProtocol() {
+@@ -622,11 +673,17 @@ void Application::InitializeProtocol() {
                  return;
              }
              if (strcmp(state->valuestring, "start") == 0) {
@@ -123,7 +219,22 @@ index 31de205..0aaa65c 100644
                  Schedule([this]() {
                      if (GetDeviceState() == kDeviceStateSpeaking) {
                          if (listening_mode_ == kListeningModeManualStop) {
-@@ -725,30 +748,6 @@ void Application::InitializeProtocol() {
+@@ -661,10 +718,13 @@ void Application::InitializeProtocol() {
+                     glyphs.clear();
+                 }
+                 ESP_LOGI(TAG, ">> %s", text->valuestring);
+-                Schedule([display, message = std::string(text->valuestring),
++                Schedule([this, display, message = std::string(text->valuestring),
+                           glyphs = std::move(glyphs), bpp]() {
++                    if (!stackchan::events::isEventEcho(message.c_str(), last_notify_text_.c_str()))
++                        last_user_speech_us_.store(esp_timer_get_time());
+                     display->AddTextGlyphs(glyphs, bpp);
+                     display->SetChatMessage("user", message.c_str());
++                    display->SetEmotion("thinking");  // heard you; the answer is on its way
+                 });
+             }
+         } else if (strcmp(type->valuestring, "llm") == 0) {
+@@ -725,30 +785,6 @@ void Application::InitializeProtocol() {
      protocol_->Start();
  }
  
@@ -154,7 +265,7 @@ index 31de205..0aaa65c 100644
  void Application::Alert(const char* status, const char* message, const char* emotion,
                          const std::string_view& sound) {
      ESP_LOGW(TAG, "Alert [%s] %s: %s", emotion, status, message);
-@@ -833,6 +832,7 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
+@@ -833,6 +869,7 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
          if (!protocol_->OpenAudioChannel()) {
              // Return to idle so the device is not stuck in the connecting
              // state (not every failure path reports a network error)
@@ -162,7 +273,15 @@ index 31de205..0aaa65c 100644
              SetDeviceState(kDeviceStateIdle);
              return;
          }
-@@ -970,6 +970,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
+@@ -902,6 +939,7 @@ void Application::HandleWakeWordDetectedEvent() {
+     auto state = GetDeviceState();
+     auto wake_word = audio_service_.GetLastWakeWord();
+     ESP_LOGI(TAG, "Wake word detected: %s (state: %d)", wake_word.c_str(), (int)state);
++    stackchan::events::trace("wake", wake_word.c_str());
+ 
+     if (state == kDeviceStateIdle) {
+         BeginWakeWordInvoke(wake_word);
+@@ -970,12 +1008,14 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
              // Return to idle so the device is not stuck in the connecting
              // state (not every failure path reports a network error), and
              // wake word detection is re-enabled by the idle state handler.
@@ -170,7 +289,65 @@ index 31de205..0aaa65c 100644
              SetDeviceState(kDeviceStateIdle);
              return;
          }
-@@ -1173,6 +1174,9 @@ void Application::Schedule(std::function<void()>&& callback) {
+     }
+ 
+     ESP_LOGI(TAG, "Wake word detected: %s", wake_word.c_str());
++    stackchan::events::trace("wake", wake_word.empty() ? "(touch/app)" : wake_word.c_str());
+ #if CONFIG_SEND_WAKE_WORD_DATA
+     // Encode and send the wake word data to the server
+     while (auto packet = audio_service_.PopWakeWordPacket()) {
+@@ -1004,6 +1044,12 @@ void Application::HandleStateChangedEvent() {
+     auto led = board.GetLed();
+     led->OnStateChanged();
+ 
++    // D-051: the robot's own voice clips the mic. The speaking gain while it speaks,
++    // the silent gain otherwise, including right after a barge-in. Both are settings (D-052).
++    if (auto codec = board.GetAudioCodec()) {
++        codec->SetMicGainLive(new_state == kDeviceStateSpeaking ? speaking_mic_gain_db_ : codec->input_gain());
++    }
++
+     switch (new_state) {
+         case kDeviceStateUnknown:
+         case kDeviceStateIdle:
+@@ -1029,7 +1075,7 @@ void Application::HandleStateChangedEvent() {
+             display->SetEmotion("neutral");
+ 
+             // Make sure the audio processor is running
+-            if (play_popup_on_listening_ || !audio_service_.IsAudioProcessorRunning()) {
++            if (play_popup_on_listening_ || detect_only_ || !audio_service_.IsAudioProcessorRunning()) {
+                 // For auto mode, wait for the playback queue to drain before enabling
+                 // voice processing. This prevents audio truncation when STOP arrives
+                 // late due to network jitter. Instead of blocking the main loop here,
+@@ -1046,12 +1092,20 @@ void Application::HandleStateChangedEvent() {
+         case kDeviceStateSpeaking:
+             display->SetStatus(Lang::Strings::SPEAKING);
+ 
++            speaking_since_us_ = esp_timer_get_time();
++            first_audio_pending_ = true;
+             if (listening_mode_ != kListeningModeRealtime) {
+                 audio_service_.EnableVoiceProcessing(false);
+                 // Only AFE wake word can be detected in speaking mode
+                 audio_service_.EnableWakeWordDetection(audio_service_.IsAfeWakeWord());
+             }
+             audio_service_.ResetDecoder();
++            detect_only_ = false;
++            if (barge_in_enabled_ && listening_mode_ != kListeningModeRealtime) {
++                // Hear the user over the robot. The audio is not sent; BargeIn() waits out the gap.
++                audio_service_.EnableVoiceDetectionOnly();
++                detect_only_ = true;
++            }
+             break;
+         case kDeviceStateNotifying:
+             display->SetStatus(Lang::Strings::SPEAKING);
+@@ -1076,6 +1130,7 @@ void Application::StartListeningAudio() {
+     }
+ 
+     // Send the start listening command
++    detect_only_ = false;
+     protocol_->SendStartListening(listening_mode_);
+     audio_service_.EnableVoiceProcessing(true);
+ 
+@@ -1173,13 +1228,36 @@ void Application::Schedule(std::function<void()>&& callback) {
  }
  
  void Application::AbortSpeaking(AbortReason reason) {
@@ -179,12 +356,130 @@ index 31de205..0aaa65c 100644
 +#endif
      ESP_LOGI(TAG, "Abort speaking");
      aborted_ = true;
++    audio_service_.ResetDecoder();  // stop what is queued now, do not wait for the server
      if (protocol_) {
+         protocol_->SendAbortSpeaking(reason);
+     }
+ }
+ 
++bool Application::BargeInArmed() const {
++    if (!barge_in_enabled_ || GetDeviceState() != kDeviceStateSpeaking) return false;
++    // Deaf for the first part of a reply: the robot's own start-up sound is not the user.
++    return (esp_timer_get_time() - speaking_since_us_) >= (int64_t)barge_in_gap_ms_ * 1000;
++}
++
++void Application::BargeIn() {
++    // Own voice detection: the user talks over the robot. Do not rely on the server alone.
++    if (!BargeInArmed() || !audio_service_.IsVoiceDetected()) return;
++    if (voice_onset_us_ < speaking_since_us_ + (int64_t)barge_in_gap_ms_ * 1000) return;  // voice began inside the gap
++    if (!audio_service_.UserOverEcho()) {  // D-054: the VAD heard the robot's own echo
++        ESP_LOGI(TAG, "Barge-in skipped: mic not over the echo, ratio %.2f", audio_service_.EchoRatio());
++        return;
++    }
++    ESP_LOGI(TAG, "Barge-in: user voice while speaking");
++    AbortSpeaking(kAbortReasonNone);
++    SetListeningMode(GetDefaultListeningMode());
++}
++
+ void Application::SetListeningMode(ListeningMode mode) {
+     listening_mode_ = mode;
+     SetDeviceState(kDeviceStateListening);
+@@ -1264,6 +1342,26 @@ bool Application::UpgradeFirmware(const std::string& url, const std::string& ver
+     }
+ }
+ 
++void Application::NotifyAgent(const std::string& text) {
++    Schedule([this, text]() {
++        const auto state = GetDeviceState();
++        if (!protocol_ || !protocol_->IsAudioChannelOpened()) return;
++        if (state != kDeviceStateListening && state != kDeviceStateSpeaking) return;
++        if (state == kDeviceStateSpeaking) AbortSpeaking(kAbortReasonNone);
++        last_notify_text_ = text;
++        protocol_->SendWakeWordDetected(text);
++    });
++}
++
++void Application::EndListeningSession() {
++    Schedule([this]() {
++        if (GetDeviceState() != kDeviceStateListening) return;  // a reply in progress finishes
++        if (!protocol_ || !protocol_->IsAudioChannelOpened()) return;
++        ESP_LOGI(TAG, "No-talking mode: closing the listening session");
++        protocol_->CloseAudioChannel();
++    });
++}
++
+ void Application::WakeWordInvoke(const std::string& wake_word) {
+     if (!protocol_) {
+         return;
+@@ -1330,6 +1428,16 @@ void Application::SendMcpMessage(const std::string& payload) {
+     });
+ }
+ 
++void Application::SetMicGains(float speaking_db, float silent_db) {
++    Schedule([this, speaking_db, silent_db]() {
++        speaking_mic_gain_db_ = speaking_db;
++        auto codec = Board::GetInstance().GetAudioCodec();
++        if (!codec) return;
++        codec->SetInputGain(silent_db);  // also the reference channels, at the next input enable
++        codec->SetMicGainLive(GetDeviceState() == kDeviceStateSpeaking ? speaking_db : silent_db);
++    });
++}
++
+ void Application::SetAecMode(AecMode mode) {
+     aec_mode_ = mode;
+     Schedule([this]() {
 diff --git a/main/application.h b/main/application.h
-index f2b9a00..68f01d1 100644
+index f2b9a002..632d7dea 100644
 --- a/main/application.h
 +++ b/main/application.h
-@@ -180,7 +180,6 @@ private:
+@@ -8,6 +8,7 @@
+ 
+ #include <string>
+ #include <mutex>
++#include <atomic>
+ #include <deque>
+ #include <memory>
+ #include <functional>
+@@ -109,10 +110,19 @@ public:
+     void StopListening();
+ 
+     void Reboot();
++    // Barge-in: let the user talk over the robot. gap_ms = deaf time after a reply starts. No echo cancel: needs a quiet room.
++    void SetBargeIn(bool enabled, uint32_t gap_ms) { barge_in_enabled_ = enabled; barge_in_gap_ms_ = gap_ms; }
++    // Mic gain while the robot speaks and otherwise (dB), applied now (D-052).
++    void SetMicGains(float speaking_db, float silent_db);
+     void WakeWordInvoke(const std::string& wake_word);
+     bool UpgradeFirmware(const std::string& url, const std::string& version = "");
+     bool CanEnterSleepMode();
+     void SendMcpMessage(const std::string& payload);
++    // Send a line of text to the agent as if the user said it (open conversation only).
++    void NotifyAgent(const std::string& text);
++    // D-050 no-talking mode: when the user last spoke (esp_timer us; 0 = never), and a way to close an idle listen.
++    int64_t LastUserSpeechUs() const { return last_user_speech_us_.load(); }
++    void EndListeningSession();
+     void RegisterMcpBroadcastCallback(std::function<void(const std::string&)> callback);
+     void SetAecMode(AecMode mode);
+     AecMode GetAecMode() const { return aec_mode_; }
+@@ -148,6 +158,18 @@ private:
+ 
+     bool has_server_time_ = false;
+     bool aborted_ = false;
++    std::atomic<bool> barge_in_enabled_{false};
++    float speaking_mic_gain_db_ = 14.0f;  // D-054 default; the settings override it
++    std::atomic<uint32_t> barge_in_gap_ms_{2000};
++    esp_timer_handle_t barge_in_timer_ = nullptr;
++    std::atomic<int64_t> speaking_since_us_{0};
++    std::atomic<int64_t> voice_onset_us_{0};
++    std::atomic<bool> first_audio_pending_{false};
++    std::atomic<int64_t> last_user_speech_us_{0};
++    std::string last_notify_text_;  // main task only
++    bool detect_only_ = false;  // voice processing runs only to hear a barge-in; nothing goes to the server
++    void BargeIn();
++    bool BargeInArmed() const;
+     bool assets_version_checked_ = false;
+     bool play_popup_on_listening_ = false;  // Flag to play popup sound after state changes to listening
+     bool pending_listening_start_ = false;  // Waiting for playback to drain before starting listening (auto mode)
+@@ -180,7 +202,6 @@ private:
      void CheckAssetsVersion();
      void CheckNewVersion();
      void InitializeProtocol();
@@ -192,20 +487,60 @@ index f2b9a00..68f01d1 100644
      void SetListeningMode(ListeningMode mode);
      ListeningMode GetDefaultListeningMode() const;
      
+diff --git a/main/audio/audio_codec.h b/main/audio/audio_codec.h
+index a267dbbb..b1e086d5 100644
+--- a/main/audio/audio_codec.h
++++ b/main/audio/audio_codec.h
+@@ -31,6 +31,8 @@ public:
+     
+     virtual void SetOutputVolume(int volume);
+     virtual void SetInputGain(float gain);
++    // Change only the mic gain on the fly; input_gain_ is kept. Default: no-op (D-051).
++    virtual void SetMicGainLive(float gain) {}
+     virtual void EnableInput(bool enable);
+     virtual void EnableOutput(bool enable);
+ 
 diff --git a/main/audio/audio_service.cc b/main/audio/audio_service.cc
-index 7f7582b..b3dabb2 100644
+index 7f7582b5..2483cc55 100644
 --- a/main/audio/audio_service.cc
 +++ b/main/audio/audio_service.cc
-@@ -1,5 +1,8 @@
+@@ -1,6 +1,12 @@
  #include "audio_service.h"
++#include "stackchan/utils/audible.h"
  #include <esp_log.h>
 +#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
 +#include <cinttypes>
 +#endif
  #include <cstring>
++#include <cmath>
++#include <algorithm>
  
  #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
-@@ -161,13 +164,22 @@ void AudioService::Start() {
+     (esp_ae_rate_cvt_cfg_t) {                                                                \
+@@ -132,14 +138,19 @@ void AudioService::Start() {
+         },
+         "audio_input", 2048 * 3, this, 8, &audio_input_task_handle_, 0);
+ 
+-    /* Start the audio output task */
+-    xTaskCreate(
++    /* Start the audio output task (pinned to Core 1, prio 5: above opus_codec 4 and stackchan 3) */
++#if CONFIG_FREERTOS_UNICORE
++    const BaseType_t audio_out_core = tskNO_AFFINITY;
++#else
++    const BaseType_t audio_out_core = 1;
++#endif
++    xTaskCreatePinnedToCore(
+         [](void* arg) {
+             AudioService* audio_service = (AudioService*)arg;
+             audio_service->AudioOutputTask();
+             vTaskDelete(NULL);
+         },
+-        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);
++        "audio_output", 2048 * 2, this, 5, &audio_output_task_handle_, audio_out_core);
+ #else
+     /* Start the audio input task */
+     xTaskCreate(
+@@ -161,13 +172,24 @@ void AudioService::Start() {
  #endif
  
      /* Start the opus codec task */
@@ -219,18 +554,21 @@ index 7f7582b..b3dabb2 100644
 +#else
 +    const BaseType_t opus_codec_core = 1;
 +#endif
-+    xTaskCreatePinnedToCore(
++    // Stack in PSRAM: 24 KB of scarce internal RAM, of which the task touched ~1 KB at idle.
++    // Prio 4 (above stackchan 3 and audio_afe 3, below audio_output 5) so LVGL never starves Opus decode (D-077).
++    xTaskCreatePinnedToCoreWithCaps(
          [](void* arg) {
              AudioService* audio_service = (AudioService*)arg;
              audio_service->OpusCodecTask();
-             vTaskDelete(NULL);
+-            vTaskDelete(NULL);
++            vTaskDeleteWithCaps(NULL);
          },
 -        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);
-+        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_, opus_codec_core);
++        "opus_codec", 2048 * 12, this, 4, &opus_codec_task_handle_, opus_codec_core, MALLOC_CAP_SPIRAM);
  }
  
  void AudioService::Stop() {
-@@ -181,6 +193,11 @@ void AudioService::Stop() {
+@@ -181,6 +203,11 @@ void AudioService::Stop() {
          std::lock_guard<std::mutex> lock(audio_queue_mutex_);
          ++playback_generation_;
          audio_encode_queue_.clear();
@@ -242,7 +580,29 @@ index 7f7582b..b3dabb2 100644
          audio_decode_queue_.clear();
          audio_playback_queue_.clear();
          audio_testing_queue_.clear();
-@@ -324,8 +341,16 @@ void AudioService::AudioInputTask() {
+@@ -224,6 +251,21 @@ bool AudioService::ReadAudioData(std::vector<int16_t>& data, int sample_rate, in
+         }
+     }
+ 
++    /* Running level for the "how loud is the room" tool */
++    if (!data.empty()) {
++        int64_t sum = 0;
++        int32_t peak = 0;
++        for (int16_t v : data) {
++            sum += (int32_t)v * v;
++            peak = std::max<int32_t>(peak, std::abs((int32_t)v));
++        }
++        const float rms = std::sqrt((float)sum / data.size()) / 32768.0f;
++        level_rms_.store(level_rms_.load() * 0.99f + rms * 0.01f);  // ~1 s at 10 ms frames
++        level_peak_.store(std::max(peak / 32768.0f, level_peak_.load() * 0.995f));
++    }
++
++    if (!data.empty()) double_talk_.feed(data.data(), data.size(), codec_->input_channels());
++
+     /* Update the last input time */
+     last_input_time_ = std::chrono::steady_clock::now();
+     debug_statistics_.input_count++;
+@@ -324,8 +366,16 @@ void AudioService::AudioInputTask() {
  }
  
  void AudioService::AudioOutputTask() {
@@ -259,7 +619,7 @@ index 7f7582b..b3dabb2 100644
          audio_queue_cv_.wait(
              lock, [this]() { return !audio_playback_queue_.empty() || service_stopped_.load(); });
          if (service_stopped_.load()) {
-@@ -334,6 +359,16 @@ void AudioService::AudioOutputTask() {
+@@ -334,6 +384,17 @@ void AudioService::AudioOutputTask() {
  
          auto task = std::move(audio_playback_queue_.front());
          audio_playback_queue_.pop_front();
@@ -273,10 +633,19 @@ index 7f7582b..b3dabb2 100644
 +                                               codec_->output_sample_rate()
 +                                         : 0;
 +#endif
++        block_audible_ = stackchan::pcmAudible(task.pcm.data(), task.pcm.size());
          output_in_flight_ = true;
          audio_queue_cv_.notify_all();
          lock.unlock();
-@@ -366,6 +401,11 @@ void AudioService::AudioOutputTask() {
+@@ -352,6 +413,7 @@ void AudioService::AudioOutputTask() {
+ 
+         /* Update the last output time */
+         last_output_time_ = std::chrono::steady_clock::now();
++        if (block_audible_) last_audible_time_ = last_output_time_;
+         debug_statistics_.playback_count++;
+ 
+         bool notify_drained = false;
+@@ -366,6 +428,11 @@ void AudioService::AudioOutputTask() {
          }
  #endif
          output_in_flight_ = false;
@@ -288,7 +657,7 @@ index 7f7582b..b3dabb2 100644
          notify_drained = MarkPlaybackDrainedLocked();
          audio_queue_cv_.notify_all();
          lock.unlock();
-@@ -405,6 +445,9 @@ void AudioService::OpusCodecTask() {
+@@ -405,6 +472,9 @@ void AudioService::OpusCodecTask() {
              task.timestamp = packet->timestamp;
              task.playback_id = packet->playback_id;
              task.media_position_ms = packet->media_position_ms;
@@ -298,7 +667,7 @@ index 7f7582b..b3dabb2 100644
  
              SetDecodeSampleRate(packet->sample_rate, packet->frame_duration);
              bool decoded = false;
-@@ -610,6 +653,15 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
+@@ -610,6 +680,15 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
      std::unique_lock<std::mutex> lock(audio_queue_mutex_);
      const uint32_t generation = playback_generation_;
      if (audio_decode_queue_.size() >= MAX_DECODE_PACKETS_IN_QUEUE) {
@@ -314,7 +683,23 @@ index 7f7582b..b3dabb2 100644
          if (wait) {
              audio_queue_cv_.wait(lock, [this, generation]() {
                  return service_stopped_.load() || generation != playback_generation_ ||
-@@ -817,12 +869,70 @@ void AudioService::ResetDecoder() {
+@@ -731,6 +810,15 @@ void AudioService::EnableVoiceProcessing(bool enable) {
+     }
+ }
+ 
++void AudioService::EnableVoiceDetectionOnly() {
++    if (!InitializeAudioEngine()) {
++        return;
++    }
++    audio_input_need_warmup_ = true;
++    audio_engine_->EnableVoiceProcessing(true);
++    xEventGroupSetBits(event_group_, AS_EVENT_AUDIO_PROCESSOR_RUNNING);
++}
++
+ void AudioService::EnableAudioTesting(bool enable) {
+     ESP_LOGI(TAG, "%s audio testing", enable ? "Enabling" : "Disabling");
+     if (enable) {
+@@ -817,12 +905,70 @@ void AudioService::ResetDecoder() {
      }
  }
  
@@ -385,21 +770,31 @@ index 7f7582b..b3dabb2 100644
      if (!IsPlaybackDrainedLocked() || playback_drained_notified_) {
          return false;
      }
+@@ -879,3 +1025,8 @@ bool AudioService::InitializeAudioEngine() {
+     audio_engine_->EnableDeviceAec(device_aec_enabled_);
+     return true;
+ }
++
++AudioService::SoundLevel AudioService::GetSoundLevel() const {
++    auto age = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - last_input_time_).count();
++    return {level_rms_.load(), level_peak_.load(), (uint32_t)std::max<long long>(0, age)};
++}
 diff --git a/main/audio/audio_service.h b/main/audio/audio_service.h
-index f8b510f..65aa31d 100644
+index f8b510f6..6014d6bf 100644
 --- a/main/audio/audio_service.h
 +++ b/main/audio/audio_service.h
-@@ -24,6 +24,9 @@
+@@ -24,6 +24,10 @@
  #include "fixed_queue.h"
  #include "ogg_demuxer.h"
  #include "protocol.h"
 +#ifdef CONFIG_STACKCHAN_AI_AUDIO_METRICS
 +#include "stackchan/reply_audio_metrics.h"
 +#endif
++#include "stackchan/events/double_talk.h"
  
  /*
   * There are two types of audio data flow:
-@@ -101,6 +104,9 @@ struct AudioTask {
+@@ -101,6 +105,9 @@ struct AudioTask {
      uint32_t timestamp = 0;
      uint32_t playback_id = 0;
      uint32_t media_position_ms = 0;
@@ -409,7 +804,39 @@ index f8b510f..65aa31d 100644
  };
  
  struct DebugStatistics {
-@@ -146,6 +152,11 @@ public:
+@@ -123,8 +130,22 @@ public:
+     std::unique_ptr<AudioStreamPacket> PopWakeWordPacket();
+     const std::string& GetLastWakeWord() const;
+     bool IsVoiceDetected() const { return voice_detected_; }
++    // D-054: the raw mic is louder than the robot's own echo.
++    bool UserOverEcho() const { return double_talk_.userOverEcho(); }
++    float EchoRatio() const { return double_talk_.ratio(); }
++    /** Mic level, smoothed over ~1 s: rms and peak as 0..1 of full scale. age_ms: time since the last sample (mic idle if large). */
++    struct SoundLevel { float rms; float peak; uint32_t age_ms; };
++    SoundLevel GetSoundLevel() const;
+     bool IsIdle();
+     bool IsPlaybackIdle();
++    /** True while decoded speech is reaching the speaker (for lip sync). */
++    bool IsOutputActive() const {
++        // Audible only: silent padding frames must not keep the mouth moving.
++        if (output_in_flight_ && block_audible_) return true;
++        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++            std::chrono::steady_clock::now() - last_audible_time_).count();
++        return ms < 150;
++    }
+     bool IsWakeWordRunning() const {
+         return xEventGroupGetBits(event_group_) & AS_EVENT_WAKE_WORD_RUNNING;
+     }
+@@ -136,6 +157,8 @@ public:
+     void EnableWakeWordDetection(bool enable);
+     void ReleaseWakeWordResources();
+     void EnableVoiceProcessing(bool enable);
++    // Voice detection only (barge-in while the robot speaks): the engine runs, playback is untouched.
++    void EnableVoiceDetectionOnly();
+     void EnableAudioTesting(bool enable);
+     void EnableDeviceAec(bool enable);
+ 
+@@ -146,6 +169,11 @@ public:
      void PlaySound(const std::string_view& sound);
      bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
      void ResetDecoder();
@@ -421,7 +848,20 @@ index f8b510f..65aa31d 100644
      void SetModelsList(srmodel_list_t* models_list);
  
  private:
-@@ -220,6 +231,12 @@ private:
+@@ -209,7 +237,12 @@ private:
+ 
+     esp_timer_handle_t audio_power_timer_ = nullptr;
+     std::chrono::steady_clock::time_point last_input_time_;
++    std::atomic<float> level_rms_{0.0f};
++    stackchan::events::DoubleTalk double_talk_;
++    std::atomic<float> level_peak_{0.0f};
+     std::chrono::steady_clock::time_point last_output_time_;
++    std::chrono::steady_clock::time_point last_audible_time_;
++    bool block_audible_ = false;
+ 
+     void AudioInputTask();
+     void AudioOutputTask();
+@@ -220,6 +253,12 @@ private:
      void CheckAndUpdateAudioPowerState();
      bool IsPlaybackDrainedLocked() const;
      bool MarkPlaybackDrainedLocked();
@@ -435,10 +875,19 @@ index f8b510f..65aa31d 100644
  
  #endif
 diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
-index 3823d10..ffe1657 100644
+index 3823d102..0b2fc442 100644
 --- a/main/audio/engines/afe_audio_engine.cc
 +++ b/main/audio/engines/afe_audio_engine.cc
-@@ -219,14 +219,22 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+@@ -8,6 +8,8 @@
+ #include <esp_heap_caps.h>
+ #include <esp_log.h>
+ #include <esp_timer.h>
++#include "stackchan/events/double_talk.h"
++#include <esp_timer.h>
+ #include <esp_vadn_models.h>
+ 
+ #include "audio_service.h"
+@@ -219,14 +221,22 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
          return false;
      }
  
@@ -463,8 +912,34 @@ index 3823d10..ffe1657 100644
      if (processing_task_ == nullptr) {
          ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
                   heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+@@ -415,6 +425,25 @@ void AfeAudioEngine::ProcessingTask() {
+             // so they are applied here, in the task that owns the fetch side.
+             ApplyAfeControls();
+         }
++        // 250 ms silent-reference AEC bypass (D-077, inspired by stack-chan-go liveEcho.h):
++        // skip AEC CPU when the speaker has been silent for > 250 ms.
++        if (codec_->input_reference()) {
++            static bool aec_running = false;
++            static int64_t last_ref_us = 0;
++            const int64_t now_us = esp_timer_get_time();
++            if (stackchan::events::DoubleTalk::refActive().load(std::memory_order_relaxed)) {
++                last_ref_us = now_us;
++            }
++            const EventBits_t cur_bits = xEventGroupGetBits(event_group_);
++            const bool aec_allowed = (cur_bits & kWakeWordEnabled) ||
++                                     (device_aec_enabled_.load() && (cur_bits & kVoiceProcessingEnabled));
++            const bool want_aec = aec_allowed && last_ref_us > 0 && (now_us - last_ref_us) <= 250000;
++            if (want_aec != aec_running) {
++                aec_running = want_aec;
++                if (want_aec) afe_iface_->enable_aec(afe_data_);
++                else afe_iface_->disable_aec(afe_data_);
++            }
++        }
+         const uint32_t generation = control_generation_.load();
+         auto* result = afe_iface_->fetch_with_delay(afe_data_, portMAX_DELAY);
+         if (generation != control_generation_.load() ||
 diff --git a/main/boards/common/esp_video.cc b/main/boards/common/esp_video.cc
-index 2f31a49..4cf6f63 100644
+index 2f31a49a..8d47849e 100644
 --- a/main/boards/common/esp_video.cc
 +++ b/main/boards/common/esp_video.cc
 @@ -1,6 +1,7 @@
@@ -525,6 +1000,20 @@ index 2f31a49..4cf6f63 100644
              // 保存帧副本到PSRAM
              if (frame_.data) {
                  heap_caps_free(frame_.data);
+@@ -449,11 +459,11 @@ bool EspVideo::Capture() {
+             }
+ 
+ #ifdef CONFIG_XIAOZHI_ENABLE_ROTATE_CAMERA_IMAGE
+-            ESP_LOGW(TAG,
++            ESP_LOGD(TAG,
+                      "mmap_buffers_[buf.index].length = %d, sensor_width = %d, sensor_height = %d",
+                      mmap_buffers_[buf.index].length, sensor_width_, sensor_height_);
+ #else
+-            ESP_LOGW(TAG,
++            ESP_LOGD(TAG,
+                      "mmap_buffers_[buf.index].length = %d, frame.width = %d, frame.height = %d",
+                      mmap_buffers_[buf.index].length, frame_.width, frame_.height);
+ #endif  // CONFIG_XIAOZHI_ENABLE_ROTATE_CAMERA_IMAGE
 @@ -773,6 +783,9 @@ bool EspVideo::Capture() {
          }
      }
@@ -736,7 +1225,7 @@ index 2f31a49..4cf6f63 100644
 +    return std::unexpected("Image service response timed out");
  }
 diff --git a/main/boards/common/esp_video.h b/main/boards/common/esp_video.h
-index f36d26a..0f3f383 100644
+index f36d26a8..0f3f3838 100644
 --- a/main/boards/common/esp_video.h
 +++ b/main/boards/common/esp_video.h
 @@ -3,6 +3,7 @@
@@ -768,7 +1257,7 @@ index f36d26a..0f3f383 100644
  #ifdef CONFIG_XIAOZHI_ENABLE_ROTATE_CAMERA_IMAGE
      uint16_t sensor_width_ = 0;
 diff --git a/main/boards/common/i2c_device.cc b/main/boards/common/i2c_device.cc
-index 9d1ff25..a94807f 100644
+index 9d1ff257..a94807fe 100644
 --- a/main/boards/common/i2c_device.cc
 +++ b/main/boards/common/i2c_device.cc
 @@ -52,3 +52,7 @@ esp_err_t I2cDevice::ResetBus(const char* reason) {
@@ -780,7 +1269,7 @@ index 9d1ff25..a94807f 100644
 +    return i2c_master_transmit_receive(i2c_device_, &reg, 1, buffer, length, 100);
 +}
 diff --git a/main/boards/common/i2c_device.h b/main/boards/common/i2c_device.h
-index f20185a..2c339f8 100644
+index f20185ae..2c339f85 100644
 --- a/main/boards/common/i2c_device.h
 +++ b/main/boards/common/i2c_device.h
 @@ -15,6 +15,7 @@ protected:
@@ -791,8 +1280,27 @@ index f20185a..2c339f8 100644
      void ReadRegs(uint8_t reg, uint8_t* buffer, size_t length);
      esp_err_t ResetBus(const char* reason);
  };
+diff --git a/main/boards/common/wifi_board.cc b/main/boards/common/wifi_board.cc
+index 5b3721d9..2b7a1be2 100644
+--- a/main/boards/common/wifi_board.cc
++++ b/main/boards/common/wifi_board.cc
+@@ -101,6 +101,14 @@ void WifiBoard::TryWifiConnect() {
+     auto& ssid_manager = SsidManager::GetInstance();
+     bool have_ssid = !ssid_manager.GetSsidList().empty();
+ 
++    if (have_ssid && WifiManager::GetInstance().IsConnected()) {
++        // Already up (the launcher connected before this app opened): StartStation would
++        // be a no-op, no Connected event would come, and the timer below would send the
++        // robot to app setup after 60 s.
++        ESP_LOGI(TAG, "WiFi already connected, skipping connect");
++        OnNetworkEvent(NetworkEvent::Connected, "");
++        return;
++    }
+     if (have_ssid) {
+         // Start connection attempt with timeout
+         ESP_LOGI(TAG, "Starting WiFi connection attempt");
 diff --git a/main/boards/common/wifi_board.h b/main/boards/common/wifi_board.h
-index 7ee973c..8de99db 100644
+index 7ee973c4..8de99dbe 100644
 --- a/main/boards/common/wifi_board.h
 +++ b/main/boards/common/wifi_board.h
 @@ -29,7 +29,7 @@ protected:
@@ -805,7 +1313,7 @@ index 7ee973c..8de99db 100644
      /**
       * WiFi connection timeout callback
 diff --git a/main/boards/m5stack/core-s3/cores3_audio_codec.cc b/main/boards/m5stack/core-s3/cores3_audio_codec.cc
-index 84c4af6..ad5c550 100644
+index 84c4af61..ea27eec2 100644
 --- a/main/boards/m5stack/core-s3/cores3_audio_codec.cc
 +++ b/main/boards/m5stack/core-s3/cores3_audio_codec.cc
 @@ -1,20 +1,24 @@
@@ -859,7 +1367,19 @@ index 84c4af6..ad5c550 100644
              .channel_mask = ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0),
              .sample_rate = (uint32_t)output_sample_rate_,
              .mclk_multiple = 0,
-@@ -215,9 +223,9 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
+@@ -204,6 +212,11 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
+         }
+         ESP_ERROR_CHECK(esp_codec_dev_open(input_dev_, &fs));
+         ESP_ERROR_CHECK(esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), input_gain_));
++        if (input_reference_) {
++            // Level-match the speaker loopback reference to the mic (AEC needs similar levels).
++            // The ES7210 driver gates by mic_select; the unused one is ignored.
++            esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(1) | ESP_CODEC_DEV_MAKE_CHANNEL_MASK(2), input_gain_);
++        }
+     } else {
+         ESP_ERROR_CHECK(esp_codec_dev_close(input_dev_));
+     }
+@@ -215,9 +228,9 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
          return;
      }
      if (enable) {
@@ -871,7 +1391,7 @@ index 84c4af6..ad5c550 100644
              .channel = 1,
              .channel_mask = 0,
              .sample_rate = (uint32_t)output_sample_rate_,
-@@ -239,8 +247,24 @@ int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
+@@ -239,8 +252,31 @@ int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
  }
  
  int CoreS3AudioCodec::Write(const int16_t* data, int samples) {
@@ -898,12 +1418,19 @@ index 84c4af6..ad5c550 100644
      }
 -    return samples;
 +    return written;
++}
++
++// Mic channel only; the speaker reference keeps input_gain_ (D-051).
++void CoreS3AudioCodec::SetMicGainLive(float gain) {
++    if (!input_enabled_ || input_dev_ == nullptr) return;
++    esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), gain);
++    ESP_LOGI(TAG, "Mic gain %.0f dB", gain);
  }
 diff --git a/main/boards/m5stack/core-s3/cores3_audio_codec.h b/main/boards/m5stack/core-s3/cores3_audio_codec.h
-index 4b034b4..1028e73 100644
+index 4b034b48..e951aee1 100644
 --- a/main/boards/m5stack/core-s3/cores3_audio_codec.h
 +++ b/main/boards/m5stack/core-s3/cores3_audio_codec.h
-@@ -25,8 +25,9 @@ private:
+@@ -25,12 +25,14 @@ private:
  
  public:
      CoreS3AudioCodec(void* i2c_master_handle, int input_sample_rate, int output_sample_rate,
@@ -915,11 +1442,76 @@ index 4b034b4..1028e73 100644
      virtual ~CoreS3AudioCodec();
  
      virtual void SetOutputVolume(int volume) override;
+     virtual void EnableInput(bool enable) override;
++    virtual void SetMicGainLive(float gain) override;
+     virtual void EnableOutput(bool enable) override;
+ };
+ 
+diff --git a/main/mcp_server.cc b/main/mcp_server.cc
+index 171f24bd..daf25912 100644
+--- a/main/mcp_server.cc
++++ b/main/mcp_server.cc
+@@ -351,6 +351,9 @@ void McpServer::AddUserOnlyTool(const std::string& name, const std::string& desc
+     AddTool(std::move(tool));
+ }
+ 
++static thread_local bool s_inline_calls = false;
++void McpServer::SetInlineCalls(bool on) { s_inline_calls = on; }
++
+ void McpServer::ParseMessage(const std::string& message, ResponseSender response_sender) {
+     CJsonUniquePtr json(cJSON_Parse(message.c_str()));
+     if (json == nullptr) {
+@@ -612,9 +615,8 @@ void McpServer::DoToolCall(int id, const std::string& tool_name, const cJSON* to
+     }
+ 
+     // Use main thread to call the tool
+-    auto& app = Application::GetInstance();
+-    app.Schedule([this, id, tool, arguments = std::move(arguments),
+-                  response_sender = std::move(response_sender)]() {
++    auto run = [this, id, tool, arguments = std::move(arguments),
++                response_sender = std::move(response_sender)]() {
+         auto result = tool->Call(arguments);
+         if (!result) {
+             ESP_LOGE(TAG, "tools/call: %s", result.error().c_str());
+@@ -622,5 +624,10 @@ void McpServer::DoToolCall(int id, const std::string& tool_name, const cJSON* to
+             return;
+         }
+         ReplyResult(id, *result, response_sender);
+-    });
++    };
++    if (s_inline_calls) {
++        run();
++    } else {
++        Application::GetInstance().Schedule(std::move(run));
++    }
+ }
+diff --git a/main/mcp_server.h b/main/mcp_server.h
+index eca6a608..e7e68f32 100644
+--- a/main/mcp_server.h
++++ b/main/mcp_server.h
+@@ -435,6 +435,9 @@ public:
+                  const PropertyList& properties, ToolCallback callback);
+     void AddUserOnlyTool(const std::string& name, const std::string& description,
+                          const PropertyList& properties, ToolCallback callback);
++    // Set by the Local API's HTTP task: tools/call then runs on that task instead of the AI agent's main loop,
++    // which only exists while the voice app is open.
++    static void SetInlineCalls(bool on);
+     void ParseMessage(const cJSON* json, ResponseSender response_sender = nullptr);
+     void ParseMessage(const std::string& message, ResponseSender response_sender = nullptr);
+ 
 diff --git a/main/ota.cc b/main/ota.cc
-index 124d333..5d0c002 100644
+index 124d3337..4b135c05 100644
 --- a/main/ota.cc
 +++ b/main/ota.cc
-@@ -132,19 +132,12 @@ NetworkResult<> Ota::CheckVersion() {
+@@ -1,6 +1,7 @@
+ #include "ota.h"
+ #include "system_info.h"
+ #include "settings.h"
++#include "hal/agentchan_link.h"
+ #include "assets/lang_config.h"
+ 
+ #include <freertos/FreeRTOS.h>
+@@ -132,19 +133,12 @@ NetworkResult<> Ota::CheckVersion() {
          return std::unexpected(NetworkError::ProtocolError());
      }
  
@@ -942,8 +1534,17 @@ index 124d333..5d0c002 100644
          cJSON* challenge = cJSON_GetObjectItem(activation, "challenge");
          if (cJSON_IsString(challenge)) {
              activation_challenge_ = challenge->valuestring;
+@@ -163,6 +157,8 @@ NetworkResult<> Ota::CheckVersion() {
+         cJSON *item = NULL;
+         cJSON_ArrayForEach(item, mqtt) {
+             if (cJSON_IsString(item)) {
++                // StackChan: a paired AgentChan device token wins over the OTA reply.
++                if (strcmp(item->string, "token") == 0 && !agentchan_link::pairedToken().empty()) continue;
+                 if (settings.GetString(item->string) != item->valuestring) {
+                     settings.SetString(item->string, item->valuestring);
+                 }
 diff --git a/main/ota.h b/main/ota.h
-index eda3fd7..ce17ee5 100644
+index eda3fd79..ce17ee5b 100644
 --- a/main/ota.h
 +++ b/main/ota.h
 @@ -21,7 +21,7 @@ public:
@@ -976,7 +1577,7 @@ index eda3fd7..ce17ee5 100644
      bool has_activation_challenge_ = false;
      std::string current_version_;
 diff --git a/main/protocols/mqtt_protocol.cc b/main/protocols/mqtt_protocol.cc
-index 75c4209..65d8caf 100644
+index 75c4209e..65d8cafc 100644
 --- a/main/protocols/mqtt_protocol.cc
 +++ b/main/protocols/mqtt_protocol.cc
 @@ -360,6 +360,9 @@ bool MqttProtocol::OpenAudioChannel() {
@@ -990,7 +1591,7 @@ index 75c4209..65d8caf 100644
          }
          last_incoming_time_ = std::chrono::steady_clock::now();
 diff --git a/main/protocols/protocol.h b/main/protocols/protocol.h
-index cfa0dd2..c0f4455 100644
+index cfa0dd2f..c0f44559 100644
 --- a/main/protocols/protocol.h
 +++ b/main/protocols/protocol.h
 @@ -1,6 +1,10 @@
@@ -1015,3 +1616,38 @@ index cfa0dd2..c0f4455 100644
      std::vector<uint8_t> payload;
  };
  
+diff --git a/main/protocols/websocket_protocol.cc b/main/protocols/websocket_protocol.cc
+index e0e3df9d..1926a28d 100644
+--- a/main/protocols/websocket_protocol.cc
++++ b/main/protocols/websocket_protocol.cc
+@@ -84,6 +84,15 @@ bool WebsocketProtocol::OpenAudioChannel() {
+     if (version != 0) {
+         version_ = version;
+     }
++    {
++        // StackChan web setup: an explicit voice server beats what the OTA reply wrote (opt-in).
++        Settings ovr("voice_ovr", false);
++        std::string ovr_url = ovr.GetString("url");
++        if (!ovr_url.empty()) {
++            url = ovr_url;
++            token = ovr.GetString("token");
++        }
++    }
+ 
+     error_occurred_ = false;
+ 
+diff --git a/main/system_info.cc b/main/system_info.cc
+index c4a6077f..e70c506b 100644
+--- a/main/system_info.cc
++++ b/main/system_info.cc
+@@ -151,6 +151,10 @@ void SystemInfo::PrintHeapStats() {
+     int free_sram = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+     int min_free_sram = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+     ESP_LOGI(TAG, "free sram: %u minimal sram: %u", free_sram, min_free_sram);
++    ESP_LOGI(TAG, "internal largest block: %u, dma free: %u, psram free: %u",
++             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
++             (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
++             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+ }
+ 
+ void SystemInfo::PrintPmLocks() {
