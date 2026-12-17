@@ -26,6 +26,7 @@
 #include <settings.h>
 #include <system_info.h>
 #include <atomic>
+#include <cmath>
 #include <memory>
 #include <mutex>
 #include <stackchan/pairing/pairing_store.h>
@@ -280,6 +281,7 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddNumberToObject(bh, "quiet_secs", stackchan::events::quietSecs());
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
     cJSON_AddBoolToObject(bh, "face", stackchan::tracking::faceTrackingEnabled());
+    cJSON_AddNumberToObject(bh, "face_hz", stackchan::tracking::faceTrackingHzTenths() / 10.0);
     cJSON* au = cJSON_AddObjectToObject(o, "audio");  // D-052
     cJSON_AddNumberToObject(au, "volume", GetHAL().getSpeakerVolume());
     cJSON_AddBoolToObject(au, "aec", stackchan::events::aec());
@@ -397,6 +399,13 @@ esp_err_t postHandler(httpd_req_t* req)
     }
     if (path == "/api/behaviour") {
         auto on = [&](const char* k) { return cJSON_IsTrue(cJSON_GetObjectItem(j.get(), k)); };
+        cJSON* fhz = cJSON_GetObjectItem(j.get(), "face_hz");
+        int hzTenths = stackchan::tracking::faceTrackingHzTenths();
+        if (cJSON_IsNumber(fhz)) {
+            hzTenths = (int)std::lround(fhz->valuedouble * 10.0);
+            if (hzTenths < stackchan::kFaceHzTenthsMin || hzTenths > stackchan::kFaceHzTenthsMax)
+                return err(req, "200 OK", "face rate: 0.5 to 5 Hz");
+        }
         auto ip = stackchan::idleParams();
         ip.enabled = on("standby");
         ip.pace    = on("lively") ? 2.0f : 1.0f;
@@ -406,9 +415,10 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::events::setQuietEnabled(on("quiet"));
         if (cJSON_IsNumber(cJSON_GetObjectItem(j.get(), "quiet_secs")))
             stackchan::events::setQuietSecs(getInt(j.get(), "quiet_secs"));
+        stackchan::tracking::setFaceTrackingEnabled(on("face"));
+        stackchan::tracking::setFaceTrackingHzTenths(hzTenths);
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
-        stackchan::tracking::setFaceTrackingEnabled(on("face"));
         return okReply(req);
     }
     if (path == "/api/audio") {  // D-052

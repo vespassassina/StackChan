@@ -11,6 +11,10 @@ bool isFaceTracking();
 void setFaceTrackingEnabled(bool on);
 bool faceTrackingEnabled();
 
+// Target analysis rate in tenths of Hz (5..50 -> 0.5..5.0 Hz; default 10 = 1.0 Hz).
+void setFaceTrackingHzTenths(int tenths);
+int faceTrackingHzTenths();
+
 // Something is happening (touch, wave, wake, a chat). Starts the tracker if the option is on;
 // the tracker unloads itself after kIdleUnloadMs without one.
 void noteActivity();

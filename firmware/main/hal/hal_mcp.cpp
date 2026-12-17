@@ -32,13 +32,14 @@ static std::string optionsJson()
     char b[320];
     snprintf(b, sizeof b,
              "{\"quiet\":%s,\"quiet_seconds\":%d,\"quiet_now\":%s,\"barge_in\":%s,\"barge_gap_ms\":%d,"
-             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s}",
+             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s,\"face_tracking_hz\":%.1f}",
              stackchan::events::quietEnabled() ? "true" : "false", stackchan::events::quietSecs(),
              stackchan::events::quiet() ? "true" : "false", stackchan::events::bargeIn() ? "true" : "false",
              stackchan::events::bargeGapMs(), stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
              stackchan::sensors::nightDimEnabled.load() ? "true" : "false",
              hal_bridge::subtitles_enabled() ? "true" : "false",
-             stackchan::tracking::faceTrackingEnabled() ? "true" : "false");
+             stackchan::tracking::faceTrackingEnabled() ? "true" : "false",
+             stackchan::tracking::faceTrackingHzTenths() / 10.0);
     return b;
 }
 
@@ -222,7 +223,7 @@ void Hal::xiaozhi_mcp_init()
         "Change options; only the arguments you pass change; returns the options as JSON. "
         "quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking (camera + face following; off frees RAM): \"true\" or \"false\", empty keeps. "
         "quiet_seconds 10..3600 (idle time before no-talking mode), barge_gap_ms 0..10000 (barge-in deaf time after a "
-        "reply starts), -1 keeps. Barge-in needs echo cancel (Audio settings).",
+        "reply starts), face_tracking_hz 0.5..5.0 (target analysis rate, empty keeps), -1 keeps. Barge-in needs echo cancel (Audio settings).",
         PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
                       Property("quiet_seconds", kPropertyTypeInteger, -1, -1, 3600),
                       Property("barge_in", kPropertyTypeString, std::string("")),
@@ -230,7 +231,8 @@ void Hal::xiaozhi_mcp_init()
                       Property("auto_dim", kPropertyTypeString, std::string("")),
                       Property("night_dim", kPropertyTypeString, std::string("")),
                       Property("subtitles", kPropertyTypeString, std::string("")),
-                      Property("face_tracking", kPropertyTypeString, std::string(""))}),
+                      Property("face_tracking", kPropertyTypeString, std::string("")),
+                      Property("face_tracking_hz", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& pr) -> ReturnValue {
             auto flag = [&](const char* k, auto&& apply) {
                 auto v = pr[k].template value<std::string>();
@@ -248,6 +250,13 @@ void Hal::xiaozhi_mcp_init()
             if (qs >= 0) setQuietSecs(qs);
             int bg = pr["barge_gap_ms"].value<int>();
             if (bg >= 0) setBargeGapMs(bg);
+            auto fhz = pr["face_tracking_hz"].value<std::string>();
+            if (!fhz.empty()) {
+                char* end = nullptr;
+                double v  = strtod(fhz.c_str(), &end);
+                if (end && *end == '\0' && v >= 0.5 && v <= 5.0)
+                    stackchan::tracking::setFaceTrackingHzTenths((int)(v * 10.0 + 0.5));
+            }
             behaviour_store::save();
             return optionsJson();
         });

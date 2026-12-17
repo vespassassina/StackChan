@@ -29,6 +29,7 @@ void load()
         stackchan::events::setAec(b.aec);
         stackchan::events::setMicGains(b.micSpeakDb, b.micSilentDb);
         stackchan::tracking::setFaceTrackingEnabled(b.faceTracking);
+        stackchan::tracking::setFaceTrackingHzTenths(b.faceHzTenths);
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
     }
     nvs_close(h);
@@ -45,6 +46,7 @@ void save()
     b.bargeIn    = stackchan::events::bargeIn();
     b.bargeGapMs = stackchan::events::bargeGapMs();
     b.faceTracking = stackchan::tracking::faceTrackingEnabled();
+    b.faceHzTenths = stackchan::tracking::faceTrackingHzTenths();
     b.aec          = stackchan::events::aec();
     b.micSpeakDb   = stackchan::events::micSpeakDb();
     b.micSilentDb  = stackchan::events::micSilentDb();

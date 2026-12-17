@@ -55,6 +55,7 @@ static void scanTick(void*)
     }
 }
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
+static std::atomic<int> g_hzTenths{10};        // target analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
 static std::atomic<int64_t> g_lastActive{0};   // esp_timer us of the last interaction
 constexpr int64_t kIdleUnloadUs = 60LL * 1000000LL;
 static std::atomic<bool> g_search{false};
@@ -64,7 +65,9 @@ static std::atomic<float> g_ex{0}, g_ey{0};
 
 constexpr int kW         = 320;
 constexpr int kH         = 240;
-constexpr int kPeriodMs  = 100;  // inference adds its own time
+constexpr int kMinRestMs = 100;  // minimum sleep between frames so Core 1 and PSRAM get breathing room
+constexpr int kHzMin     = 5;    // 0.5 Hz
+constexpr int kHzMax     = 50;   // 5.0 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robot
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
@@ -136,8 +139,13 @@ static void task(void*)
         float bestSize = 0;
         int bestYaw = 0, bestPitch = 0;
 
+        int sleepMs = kMinRestMs;
         while (g_run) {
-            vTaskDelay(pdMS_TO_TICKS(kPeriodMs));
+            for (int left = sleepMs; left > 0 && g_run; left -= 100)
+                vTaskDelay(pdMS_TO_TICKS(std::min(left, 100)));
+            if (!g_run) break;
+            const int64_t frameStart = esp_timer_get_time();
+            sleepMs = kMinRestMs;  // fallback if we continue early (no camera or busy frame)
             auto camera = hal_bridge::board_get_camera();
             if (!camera) continue;
 
@@ -298,6 +306,9 @@ static void task(void*)
                 glance.update(now, false, interacting, gy, gp);
                 glancing = false;
             }
+            const int targetMs = 10000 / g_hzTenths.load();
+            const int spentMs  = (int)((esp_timer_get_time() - frameStart) / 1000);
+            sleepMs            = std::max(kMinRestMs, targetMs - spentMs);
         }
     }
     g_scanStart = 0;
@@ -340,6 +351,12 @@ void setFaceTrackingEnabled(bool on)
     if (!on) g_run = false;  // turning on needs no start: the next activity does it (the robot may still be booting)
 }
 bool faceTrackingEnabled() { return g_enabled; }
+
+void setFaceTrackingHzTenths(int tenths)
+{
+    g_hzTenths = std::clamp(tenths, kHzMin, kHzMax);
+}
+int faceTrackingHzTenths() { return g_hzTenths.load(); }
 
 bool holdsMotionLock() { return g_ownsLock; }
 void holdOff(int ms) { g_holdUntil = esp_timer_get_time() + (int64_t)ms * 1000; noteActivity(); }

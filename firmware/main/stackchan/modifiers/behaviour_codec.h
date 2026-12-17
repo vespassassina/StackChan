@@ -1,6 +1,6 @@
 // Saves the standby tuning, auto-dim, quiet and barge-in options as one short string in NVS. Pure, so the host tests cover it.
 // Format: "1;<enabled>;<pace*100>;<look>;<drift>;<glance>;<home>;<lookAround>;<gesture>;<face>;<autoDim>
-//          [;<nightDim>[;<quiet>[;<quietSecs>[;<bargeIn>[;<bargeGapMs>[;<faceTracking>[;<aec>;<micSpeakDb>;<micSilentDb>]]]]]]]"
+//          [;<nightDim>[;<quiet>[;<quietSecs>[;<bargeIn>[;<bargeGapMs>[;<faceTracking>[;<aec>;<micSpeakDb>;<micSilentDb>[;<faceHzTenths>]]]]]]]]"
 //          (later fields are optional: older strings load)
 #pragma once
 #include "idle_params.h"
@@ -23,21 +23,23 @@ struct Behaviour {
     bool aec = true;       // device echo cancel; off = half duplex (auto stop)
     int micSpeakDb = 14;   // mic gain while the robot speaks (D-051; 14 by user choice, D-054)
     int micSilentDb = 25;  // mic gain otherwise
+    int faceHzTenths = 10; // target face analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
 };
 
 constexpr int kQuietSecsMin = 10, kQuietSecsMax = 3600, kBargeGapMax = 10000;
 constexpr int kMicGainMax = 37;  // ES7210: 0 to 37.5 dB
+constexpr int kFaceHzTenthsMin = 5, kFaceHzTenthsMax = 50, kFaceHzTenthsDefault = 10;  // 0.5 to 5.0 Hz, default 1.0 Hz
 
 inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 inline std::string encodeBehaviour(const Behaviour& b)
 {
     char s[160];
-    snprintf(s, sizeof s, "1;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d", b.idle.enabled ? 1 : 0,
+    snprintf(s, sizeof s, "1;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d", b.idle.enabled ? 1 : 0,
              (int)(b.idle.pace * 100.0f + 0.5f), b.idle.look, b.idle.drift, b.idle.glance, b.idle.home,
              b.idle.lookAround, b.idle.gesture, b.idle.face, b.autoDim ? 1 : 0, b.nightDim ? 1 : 0, b.quiet ? 1 : 0,
              b.quietSecs, b.bargeIn ? 1 : 0, b.bargeGapMs, b.faceTracking ? 1 : 0, b.aec ? 1 : 0, b.micSpeakDb,
-             b.micSilentDb);
+             b.micSilentDb, clampInt(b.faceHzTenths, kFaceHzTenthsMin, kFaceHzTenthsMax));
     return s;
 }
 
@@ -56,7 +58,7 @@ inline Behaviour decodeBehaviour(const std::string& s)
         f.push_back((int)v);
         pos = end + 1;
     }
-    if (f.size() < 11 || f.size() > 20 || f[0] != 1) return Behaviour{};
+    if (f.size() < 11 || f.size() > 21 || f[0] != 1) return Behaviour{};
     auto at = [&](size_t i, int dflt) { return i < f.size() ? f[i] : dflt; };
     Behaviour b;
     b.idle.enabled    = f[1] != 0;
@@ -78,6 +80,7 @@ inline Behaviour decodeBehaviour(const std::string& s)
     b.aec             = at(17, 1) != 0;
     b.micSpeakDb      = clampInt(at(18, 14), 0, kMicGainMax);
     b.micSilentDb     = clampInt(at(19, 25), 0, kMicGainMax);
+    b.faceHzTenths    = clampInt(at(20, kFaceHzTenthsDefault), kFaceHzTenthsMin, kFaceHzTenthsMax);
     return b;
 }
 

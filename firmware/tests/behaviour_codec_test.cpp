@@ -48,13 +48,17 @@ int main()
     expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000").faceTracking, "16 fields: face tracking defaults on");
     // Audio: AEC and the two mic gains round-trip, clamp to the ES7210 range, default for older strings.
     auto a17 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1");
-    expect(a17.aec && a17.micSpeakDb == 14 && a17.micSilentDb == 25, "17 fields: audio defaults");
-    b.aec = false; b.micSpeakDb = 9; b.micSilentDb = 30;
+    expect(a17.aec && a17.micSpeakDb == 14 && a17.micSilentDb == 25 && a17.faceHzTenths == kFaceHzTenthsDefault, "17 fields: audio and face rate defaults");
+    b.aec = false; b.micSpeakDb = 9; b.micSilentDb = 30; b.faceHzTenths = 25;
     auto ra = decodeBehaviour(encodeBehaviour(b));
-    expect(!ra.aec && ra.micSpeakDb == 9 && ra.micSilentDb == 30, "audio round trip");
-    auto ca = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;99;-3");
-    expect(ca.micSpeakDb == kMicGainMax && ca.micSilentDb == 0, "mic gains clamp to 0..37");
-    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;7").bargeIn, "21 fields = foreign, defaults");
+    expect(!ra.aec && ra.micSpeakDb == 9 && ra.micSilentDb == 30 && ra.faceHzTenths == 25, "audio and face rate round trip");
+    auto ca = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;99;-3;999");
+    expect(ca.micSpeakDb == kMicGainMax && ca.micSilentDb == 0 && ca.faceHzTenths == kFaceHzTenthsMax, "mic gains and face rate clamp high");
+    auto cf = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;1");
+    expect(cf.faceHzTenths == kFaceHzTenthsMin, "face rate clamps low to 0.5 Hz");
+    auto old20 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25");
+    expect(old20.faceHzTenths == kFaceHzTenthsDefault, "20 fields: face rate defaults to 1.0 Hz");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;7").bargeIn, "22 fields = foreign, defaults");
     b.faceTracking = false;
     expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
     std::cout << "ok\n";
