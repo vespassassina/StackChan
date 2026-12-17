@@ -2,12 +2,11 @@
 #include "esp_video.h"
 
 // EspVideo owns capture, format handling, preview, JPEG and HTTP upload.
-// StackChan adds only its shutter sound and the existing LAN video interface.
+// StackChan adds only the existing LAN video interface. No shutter sound (D-068).
 class StackChanCamera : public EspVideo {
 public:
     using EspVideo::EspVideo;
 
-    bool Capture() override;
     bool StreamCaptures();
 
     auto TryLockFrame()
