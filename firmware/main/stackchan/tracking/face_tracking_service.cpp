@@ -260,7 +260,7 @@ static void task(void*)
             auto& mCur             = GetStackChan().motion();
             const int curYaw       = mCur.getCurrentYawAngle();
             const int curPitch     = mCur.getCurrentPitchAngle();
-            const bool canTrack    = !searching && now >= g_holdUntil.load();
+            const bool canTrack    = !searching && now >= g_holdUntil.load() && !stackchan::sensors::proxNear.load();
             const auto mot         = canTrack ? motionGrid.updateRgb(buf, kW, kH, curYaw, curPitch, now, seen, ex, ey)
                                               : MotionResult{};
             const bool motControl  = mot.active || mot.steal;
@@ -340,9 +340,12 @@ static void task(void*)
                 } else {
                     glancing = false;
                 }
-                if (std::abs(yaw - curYaw) > kServoStillUnits || std::abs(pitch - curPitch) > kServoStillUnits)
-                    motionGrid.notifyMoved();
-                m.moveWithSpeed(yaw, pitch, kSpeed);
+                // Deadband 2.0 deg: once centred, stop poking the servos so torque can release without buzzing.
+                if (std::abs(yaw - curYaw) >= 20 || std::abs(pitch - curPitch) >= 20) {
+                    if (std::abs(yaw - curYaw) > kServoStillUnits || std::abs(pitch - curPitch) > kServoStillUnits)
+                        motionGrid.notifyMoved();
+                    m.moveWithSpeed(yaw, pitch, kSpeed);
+                }
             } else {
                 int gy, gp;
                 glance.update(now, false, interacting, gy, gp);

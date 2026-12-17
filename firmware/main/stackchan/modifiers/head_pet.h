@@ -6,7 +6,11 @@
 #pragma once
 #include "../modifiable.h"
 #include "../avatar/decorators/decorators.h"
+#include "../events/wake.h"
+#include "../tracking/face_tracking_service.h"
 #include "../utils/random.h"
+#include <assets/assets.h>
+#include <hal/board/hal_bridge.h>
 #include <smooth_ui_toolkit.hpp>
 #include <hal/hal.h>
 #include <cstdint>
@@ -20,11 +24,18 @@ namespace stackchan {
  */
 class HeadPetModifier : public Modifier {
 public:
-    HeadPetModifier(uint32_t restoreDelayMs = 3000) : _restore_delay_ms(restoreDelayMs)
+    HeadPetModifier(uint32_t restoreDelayMs = 2500) : _restore_delay_ms(restoreDelayMs)
     {
-        // 绑定信号
+        // Bind head-pet signals: stroke forward/backward or gentle long hold.
         _signal_connection = GetHAL().onHeadPetGesture.connect([this](HeadPetGesture gesture) {
-            if (gesture == HeadPetGesture::SwipeForward || gesture == HeadPetGesture::SwipeBackward) {
+            if (gesture == HeadPetGesture::SwipeForward) {
+                _swipe_dir   = 1;
+                _event_swipe = true;
+            } else if (gesture == HeadPetGesture::SwipeBackward) {
+                _swipe_dir   = -1;
+                _event_swipe = true;
+            } else if (gesture == HeadPetGesture::LongPress) {
+                _swipe_dir   = 0;
                 _event_swipe = true;
             } else if (gesture == HeadPetGesture::Release) {
                 _event_release = true;
@@ -70,27 +81,38 @@ private:
     {
         auto& avatar = stackchan.avatar();
 
-        // 首次进入开心状态，记录原始信息
+        // First pet: save current emotion, eye weights, and head pose.
         if (!_in_happy_state) {
             _in_happy_state = true;
             _prev_emotion   = avatar.getEmotion();
+            _prev_left_w    = avatar.leftEye().getWeight();
+            _prev_right_w   = avatar.rightEye().getWeight();
             auto angles     = stackchan.motion().getCurrentAngles();
             _prev_yaw       = angles.x;
             _prev_pitch     = angles.y;
         }
 
-        // 视觉反馈
+        // Visual feedback: happy face + eyes closing into happy arcs + hearts + blush.
         avatar.setEmotion(avatar::Emotion::Happy);
+        avatar.leftEye().setWeight(30);
+        avatar.rightEye().setWeight(30);
 
-        // 添加爱心装饰
-        int duration = Random::getInstance().getInt(1500, 2500);
+        // Gentle purr/chime (4 s cooldown, silent in quiet mode).
+        const uint32_t now = GetHAL().millis();
+        if (!stackchan::events::quiet() && (_last_chime_ms == 0 || now - _last_chime_ms >= 4000)) {
+            _last_chime_ms = now;
+            hal_bridge::app_play_sound(OGG_POPDOWN);
+        }
+
+        int duration = Random::getInstance().getInt(1600, 2400);
         avatar.removeDecorator(_heart_decorator_id);
         avatar.removeDecorator(_shy_decorator_id);
         _heart_decorator_id =
             avatar.addDecorator(std::make_unique<avatar::HeartDecorator>(lv_screen_active(), duration, 500));
         _shy_decorator_id = avatar.addDecorator(std::make_unique<avatar::ShyDecorator>(lv_screen_active(), duration));
 
-        // 动作反馈
+        // Subtle lean into the hand; ask face tracking to yield briefly.
+        stackchan::tracking::holdOff(2500);
         perform_pet_motion(stackchan);
     }
 
@@ -100,8 +122,11 @@ private:
             return;
         }
 
-        stackchan.avatar().setEmotion(_prev_emotion);
-        stackchan.motion().moveWithSpeed(_prev_yaw, _prev_pitch, 200);
+        auto& avatar = stackchan.avatar();
+        avatar.leftEye().setWeight(_prev_left_w);
+        avatar.rightEye().setWeight(_prev_right_w);
+        avatar.setEmotion(_prev_emotion);
+        stackchan.motion().moveWithSpeed(_prev_yaw, _prev_pitch, 180);
 
         _in_happy_state = false;
     }
@@ -109,52 +134,31 @@ private:
     void perform_pet_motion(Modifiable& stackchan)
     {
         auto& motion = stackchan.motion();
-        if (motion.isModifyLocked() || motion.isMoving()) {
-            return;
-        }
-
-        int action = Random::getInstance().getInt(0, 2);
-        int speed  = Random::getInstance().getInt(300, 500);
-
-        int32_t target_yaw   = _prev_yaw;
-        int32_t target_pitch = _prev_pitch;
-
-        switch (action) {
-            case 0:  // 抬头
-                target_pitch += Random::getInstance().getInt(150, 250);
-                target_yaw += Random::getInstance().getInt(-50, 50);
-                break;
-            case 1:  // 歪头
-                target_pitch -= Random::getInstance().getInt(0, 50);
-                target_yaw += (Random::getInstance().getInt(0, 1) == 0 ? 150 : -150);
-                break;
-            case 2:  // 大幅度开心
-                target_pitch += Random::getInstance().getInt(250, 400);
-                break;
-        }
-
-        // 自然范围限制
-        target_pitch = uitk::clamp(target_pitch, 0, 540);
-        target_yaw   = uitk::clamp(target_yaw, -512, 512);
-
-        motion.moveWithSpeed(target_yaw, target_pitch, speed);
+        // Gentle lean into the hand (+4 deg pitch, +/-3 deg yaw toward the stroke).
+        int32_t target_pitch = uitk::clamp(_prev_pitch + 40, 30, 870);
+        int32_t target_yaw   = uitk::clamp(_prev_yaw + _swipe_dir * 30, -1200, 1200);
+        motion.moveWithSpeed(target_yaw, target_pitch, 180);
     }
 
-    // 信号相关
+    // Signals
     int _signal_connection;
     volatile bool _event_swipe   = false;
     volatile bool _event_release = false;
+    volatile int  _swipe_dir     = 0;
 
-    // 状态机相关
+    // State
     bool _in_happy_state     = false;
     bool _is_waiting_restore = false;
     uint32_t _restore_tick   = 0;
+    uint32_t _last_chime_ms  = 0;
     uint32_t _restore_delay_ms;
     int _heart_decorator_id = -1;
     int _shy_decorator_id   = -1;
 
-    // 记忆相关
+    // Saved state
     avatar::Emotion _prev_emotion = avatar::Emotion::Neutral;
+    int _prev_left_w              = 100;
+    int _prev_right_w             = 100;
     int32_t _prev_yaw             = 0;
     int32_t _prev_pitch           = 0;
 };

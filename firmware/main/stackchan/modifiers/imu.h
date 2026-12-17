@@ -5,7 +5,9 @@
  */
 #pragma once
 #include "../modifiable.h"
+#include "../tracking/face_tracking_service.h"
 #include <hal/hal.h>
+#include <algorithm>
 #include <cstdint>
 
 namespace stackchan {
@@ -21,6 +23,10 @@ public:
         _signal_connection = GetHAL().onImuMotionEvent.connect([this](ImuMotionEvent event) {
             if (event == ImuMotionEvent::Shake) {
                 _event_shake = true;
+            } else if (event == ImuMotionEvent::PickUp) {
+                _event_pickup = true;
+            } else if (event == ImuMotionEvent::Tilt) {
+                _event_tilt = true;
             }
         });
     }
@@ -34,10 +40,25 @@ public:
     {
         uint32_t now = GetHAL().millis();
 
-        // 收到晃动事件
         if (_event_shake) {
             _event_shake = false;
             handle_shake_start(stackchan, now);
+        } else if (_event_pickup) {
+            _event_pickup = false;
+            handle_pickup(stackchan, now);
+        } else if (_event_tilt) {
+            _event_tilt = false;
+            handle_tilt(stackchan, now);
+        }
+
+        if (_pose_restore_at && now >= _pose_restore_at) {
+            _pose_restore_at = 0;
+            if (!_is_reacting && stackchan.hasAvatar()) {
+                auto& av = stackchan.avatar();
+                av.leftEye().setSize(0);
+                av.rightEye().setSize(0);
+                av.setEmotion(_prev_pose_emotion);
+            }
         }
 
         // 如果处于晃动反应状态
@@ -88,11 +109,35 @@ private:
                 stackchan.avatar().addDecorator(std::make_unique<avatar::ShyDecorator>(lv_screen_active(), 0));
         }
 
-        // 刷新恢复时间和切换时间
+        // Refresh restore time and ask face tracking to yield while dizzy.
+        stackchan::tracking::holdOff((int)_reaction_duration_ms);
         _restore_at = now + _reaction_duration_ms;
         if (_next_toggle_tick <= now) {
-            _next_toggle_tick = now;  // 立即触发第一次嘴巴动作
+            _next_toggle_tick = now;
         }
+    }
+
+    void handle_pickup(Modifiable& stackchan, uint32_t now)
+    {
+        if (_is_reacting || !stackchan.hasAvatar()) return;
+        auto& av = stackchan.avatar();
+        if (_pose_restore_at == 0) _prev_pose_emotion = av.getEmotion();
+        av.setEmotion(avatar::Emotion::Scared);
+        av.leftEye().setSize(25);
+        av.rightEye().setSize(25);
+        stackchan::tracking::holdOff(2500);
+        auto& mo = stackchan.motion();
+        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 60), 300);
+        _pose_restore_at = now + 2500;
+    }
+
+    void handle_tilt(Modifiable& stackchan, uint32_t now)
+    {
+        if (_is_reacting || !stackchan.hasAvatar()) return;
+        auto& av = stackchan.avatar();
+        if (_pose_restore_at == 0) _prev_pose_emotion = av.getEmotion();
+        av.setEmotion(avatar::Emotion::Worried);
+        _pose_restore_at = now + 2000;
     }
 
     void restore_state(Modifiable& stackchan)
@@ -119,15 +164,19 @@ private:
         _is_reacting = false;
     }
 
-    // 信号相关
+    // Signals
     int _signal_connection;
-    volatile bool _event_shake = false;
+    volatile bool _event_shake  = false;
+    volatile bool _event_pickup = false;
+    volatile bool _event_tilt   = false;
 
-    // 状态控制
-    bool _is_reacting          = false;
-    bool _toggle_phase         = false;
-    uint32_t _restore_at       = 0;
-    uint32_t _next_toggle_tick = 0;
+    // State
+    bool _is_reacting                 = false;
+    bool _toggle_phase                = false;
+    uint32_t _restore_at              = 0;
+    uint32_t _pose_restore_at         = 0;
+    avatar::Emotion _prev_pose_emotion = avatar::Emotion::Neutral;
+    uint32_t _next_toggle_tick        = 0;
     uint32_t _reaction_duration_ms;
 
     int _dizzy_decorator_id = -1;

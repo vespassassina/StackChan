@@ -445,7 +445,6 @@ static void organicIdleTick()
             av.rightEye().setPosition({-18, 6});
             av.setEmotion(stackchan::avatar::Emotion::Inquisitive);
         }
-        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 35), 200);
     } else if (pr == ProxReaction::InspectEnd) {
         if (!av.isModifyLocked()) {
             av.leftEye().setPosition({0, 0});

@@ -55,11 +55,23 @@ static void _head_touch_update_task(void* param)
         si12t_read_touch_result(si12t, &touch_result);
         si12t_parse_touch_result_to(touch_result, intensity);
 
-        // Servo motion couples noise into the sensor: while the head moves, and 500 ms after, read as no touch (D-046).
+        // Servo swings couple noise into the capacitive pads, but tiny 1-tick holding buzz keeps isMoving()
+        // true permanently. Gate only on real angular motion (> 0.8 deg per 50 ms = > 16 deg/s) + 300 ms settle (D-073).
         static uint32_t last_move_ms = 0;
-        bool moving = GetStackChan().hasMotion() && GetStackChan().motion().isMoving();
-        if (moving) last_move_ms = GetHAL().millis();
-        bool quiet = (GetHAL().millis() - last_move_ms) > 700 || last_move_ms == 0;
+        static int prev_yaw = 0, prev_pitch = 0;
+        static bool have_prev = false;
+        bool fast_move = false;
+        if (GetStackChan().hasMotion()) {
+            auto a = GetStackChan().motion().getCurrentAngles();
+            if (have_prev) {
+                fast_move = std::abs(a.x - prev_yaw) > 8 || std::abs(a.y - prev_pitch) > 8;
+            }
+            prev_yaw   = a.x;
+            prev_pitch = a.y;
+            have_prev  = true;
+        }
+        if (fast_move) last_move_ms = GetHAL().millis();
+        bool quiet = (GetHAL().millis() - last_move_ms) > 300 || last_move_ms == 0;
         // D-048: phantom blips (intensity 1, or a single read) are noise. A pad counts only at >= 2 on two reads in a row.
         static uint8_t prev_ok[3] = {0, 0, 0};
         uint8_t filtered[3];
