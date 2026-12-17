@@ -209,3 +209,8 @@ add_executable(organic_idle_test organic_idle_test.cpp)
 target_include_directories(organic_idle_test PRIVATE ../main)
 target_compile_features(organic_idle_test PRIVATE cxx_std_17)
 add_test(NAME organic_idle_test COMMAND $<TARGET_FILE:organic_idle_test>)
+
+add_executable(notify_queue_test notify_queue_test.cpp)
+target_include_directories(notify_queue_test PRIVATE ../main)
+target_compile_features(notify_queue_test PRIVATE cxx_std_17)
+add_test(NAME notify_queue_test COMMAND $<TARGET_FILE:notify_queue_test>)

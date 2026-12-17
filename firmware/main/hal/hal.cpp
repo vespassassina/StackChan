@@ -9,6 +9,7 @@
 #include <stackchan/modifiers/behaviour_codec.h>
 #include <stackchan/events/alarm.h>
 #include <stackchan/events/double_talk.h>
+#include <stackchan/events/notify_queue.h>
 #include <stackchan/events/wake.h>
 #include "hal.h"
 #include <stackchan/tracking/face_tracking_service.h>
@@ -238,6 +239,24 @@ void interaction()
 }
 
 // D-050: only real conversation keeps no-talking mode away; an open but silent listen does not.
+static NotifyQueue g_notifyQueue;
+static std::mutex  g_notifyMutex;
+
+static void notifyOrQueue(const char* tag, const char* text)
+{
+    const uint32_t now = GetHAL().millis();
+    if (!hal_bridge::is_xiaozhi_idle() && hal_bridge::app_listening() && !hal_bridge::audio_output_active()) {
+        trace("notify", tag);
+        hal_bridge::app_notify_agent(text);
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> l(g_notifyMutex);
+        g_notifyQueue.enqueue(text, now);
+    }
+    trace("notify-q", tag);
+}
+
 void conversationTick()
 {
     static bool wasIdle = true;
@@ -250,6 +269,17 @@ void conversationTick()
     if (spoke != seenSpeech) {
         seenSpeech = spoke;
         interaction();  // the user said something
+    }
+    // Flush any buffered non-interrupting notification once Listening is ready.
+    const bool canSend = !idle && hal_bridge::app_listening() && !hal_bridge::audio_output_active();
+    std::string pending;
+    {
+        std::lock_guard<std::mutex> l(g_notifyMutex);
+        pending = g_notifyQueue.poll(GetHAL().millis(), canSend);
+    }
+    if (!pending.empty()) {
+        trace("notify-flush", pending.c_str());
+        hal_bridge::app_notify_agent(pending);
     }
     const uint32_t silentMs = GetHAL().millis() - g_lastInteraction;
     if (shouldEndListen(quiet(), silentMs, hal_bridge::app_listening())) {
@@ -328,10 +358,10 @@ void onTouch()
     }
     stackchan::leds::playCue(stackchan::leds::Cue::Touch);
     if (!hal_bridge::is_xiaozhi_idle()) {
-        // Mid-conversation: cuts the agent's speech and tells it.
+        // Mid-conversation: non-interrupting notification (buffers while speaking, D-074).
         static Cooldown touchOnce(3000);
         if (touchOnce.allow(GetHAL().millis()))
-        { trace("notify", "touched"); hal_bridge::app_notify_agent("The user just touched you."); }
+            notifyOrQueue("touched", "The user just touched you.");
         return;
     }
     if (startsTalk(WakeSource::HeadPress)) greet();
@@ -345,8 +375,14 @@ void onPet()
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
     {
         stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
-        if (!hal_bridge::is_xiaozhi_idle())
-            { trace("notify", "cuddling"); hal_bridge::app_notify_agent("The user is cuddling and petting you."); }
+        if (!hal_bridge::is_xiaozhi_idle()) {
+            notifyOrQueue("cuddling", "The user is cuddling and petting you.");
+        } else if (!quiet()) {
+            // Option A (D-074): cuddling in idle opens a session and queues the cuddle note.
+            interaction();
+            notifyOrQueue("cuddling", "The user is cuddling and petting you.");
+            greet();
+        }
     }
 }
 
@@ -384,7 +420,7 @@ void onHandNear()
         static Cooldown waveOnce(8000);
         if (waveOnce.allow(GetHAL().millis())) {
             stackchan::leds::playCue(stackchan::leds::Cue::Wave);
-            { trace("notify", "waved"); hal_bridge::app_notify_agent("The user just waved at you."); }
+            notifyOrQueue("waved", "The user just waved at you.");
         }
         return;
     }

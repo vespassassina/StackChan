@@ -246,9 +246,8 @@ static void task(void*)
             g_seen = seen; g_ex = ex; g_ey = ey; g_searching = searching;
             wasListening = listening;
             if (seen) lastSeenAt = now;
-            if (seen && !wasSeen && now - lastFlashAt > 4000000) {  // no flash spam on flicker
+            if (seen && !wasSeen && now - lastFlashAt > 4000000) {  // log without distracting LED flash (D-074)
                 lastFlashAt = now;
-                stackchan::leds::flashFound();
                 ESP_LOGI(TAG, "face found");
             }
             wasSeen = seen;
