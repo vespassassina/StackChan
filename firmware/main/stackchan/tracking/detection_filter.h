@@ -19,7 +19,8 @@ constexpr float kNearDist   = 0.35f;  // offsets closer than this are the same f
 // ~0.4), so the lock follows hits within this wider radius.
 constexpr float kLockDist   = 0.8f;
 constexpr float kSmoothing  = 0.6f;   // weight of the new sample when locked
-constexpr int   kAcquire    = 3;      // agreeing frames before a new face locks
+constexpr int   kAcquire    = 2;      // agreeing frames before a new face locks
+constexpr float kHighScore  = 0.90f;  // very confident face locks on the first frame
 constexpr int   kMaxMisses  = 3;      // frames without a face before the lock drops
 
 struct Detection {

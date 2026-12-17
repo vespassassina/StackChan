@@ -9,7 +9,8 @@ namespace stackchan::tracking {
 
 constexpr float kYawSign       = 1.0f;
 constexpr float kPitchSign     = -1.0f;
-constexpr float kMaxStepUnits  = 120.0f;  // per update (12 deg); the camera sees ~60 deg wide
+constexpr float kMaxStepUnits  = 200.0f;  // per update (20 deg); global servo limiter keeps motion smooth
+constexpr float kBorderZone    = 0.55f;   // near the frame border: stronger turn to pull the face to centre
 constexpr float kDeadZone      = 0.12f;   // box jitter is ~0.1: inside this the head stays still
 constexpr int kLostAfterMs     = 1500;
 

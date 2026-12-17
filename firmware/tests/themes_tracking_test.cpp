@@ -44,6 +44,9 @@ int main()
     o = t.update(0.5f, 0.0f, true, 20);
     CHECK(o.yawDelta != 0.0f);
     CHECK(std::fabs(o.yawDelta) <= tracking::kMaxStepUnits);                  // bounded step
+    tracking::FaceTracker tb;
+    auto ob = tb.update(0.8f, 0.0f, true, 20);
+    CHECK(std::fabs(ob.yawDelta) > 120.0f && std::fabs(ob.yawDelta) <= tracking::kMaxStepUnits);  // stronger turn near border
     tracking::FaceTracker t2;
     auto o1 = t2.update(0.5f, 0.0f, true, 20);
     auto o2 = t.update(-0.5f, 0.0f, true, 20);

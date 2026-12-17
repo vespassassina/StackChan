@@ -74,7 +74,7 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="After 2 minutes without interaction the robot stays silent on its own (no agent chime). Touch, wave, wake word or a screen tap ends it.">No talking when idle</span><input type="checkbox" id="h_quiet"></div>
 <div class="sw"><span title="Seconds without interaction before it stops talking on its own (10 to 3600)">Quiet after (s)</span><input type="number" id="h_quiet_secs" min="10" max="3600" step="10" style="width:5em"></div>
 <div class="sw"><span title="Show what it says">Subtitles</span><input type="checkbox" id="h_subs"></div>
-<div class="sw"><span title="Camera and face following. Loads when something happens, unloads after 1 minute idle. Off frees RAM.">Face tracking</span><input type="checkbox" id="h_face"></div>
+<div class="sw"><span title="Camera and face following. Runs slower when idle; off frees RAM.">Face tracking</span><input type="checkbox" id="h_face"></div>
 <div class="sw"><span title="Target face analysis rate (0.5 to 5 Hz). Lower leaves more CPU and PSRAM bandwidth for audio.">Face rate (Hz)</span><input type="number" id="h_face_hz" min="0.5" max="5" step="0.5" style="width:5em"></div>
 <div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
 

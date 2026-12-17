@@ -2,6 +2,7 @@
 #include <stackchan/sensors/light_state.h>
 #include "face_pid.h"
 #include "detection_filter.h"
+#include "face_memory.h"
 #include "frame_convert.h"
 #include "scan_plan.h"
 #include "glance_plan.h"
@@ -56,8 +57,6 @@ static void scanTick(void*)
 }
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
 static std::atomic<int> g_hzTenths{10};        // target analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
-static std::atomic<int64_t> g_lastActive{0};   // esp_timer us of the last interaction
-constexpr int64_t kIdleUnloadUs = 60LL * 1000000LL;
 static std::atomic<bool> g_search{false};
 static std::atomic<bool> g_seen{false};
 static std::atomic<bool> g_searching{false};
@@ -124,6 +123,7 @@ static void task(void*)
         detector.set_score_thr(0.35f, 1);  // low: partial faces score weaker; the filter judges
         FaceTracker tracker;
         DetectionFilter filter;
+        FaceMemory memory;
         GlancePlanner glance;
         bool glancing = false;
         int glanceYaw = 0, glancePitch = 0;
@@ -251,7 +251,10 @@ static void task(void*)
             // Hold the head still for a while after the face drops out, and for the whole
             // interaction: no idle drift away from the user.
             const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
-            const bool engaged = seen || coast || searching || (lastSeenAt && now - lastSeenAt < (interacting ? 15000000 : 4000000));
+            const auto revisit     = memory.step(now, !interacting && !searching && now >= g_holdUntil.load(), seen || coast);
+            // Stick to the face's spot until it has been unseen for > 60 s (gone).
+            const bool engaged     = seen || coast || searching || revisit.dwelling ||
+                                 (lastSeenAt && now - lastSeenAt < kRevisitAfterUs);
             if (engaged != modifyLocked) {
                 if (engaged && !GetStackChan().motion().isModifyLocked()) {
                     GetStackChan().motion().setModifyLock(true);
@@ -285,6 +288,7 @@ static void task(void*)
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
+                if (seen) memory.record(yaw, pitch);
                 static int64_t lastTrackLog = 0;  // once a second: per-frame lines buried everything else
                 if (now - lastTrackLog > 1000000) {
                     lastTrackLog = now;
@@ -305,10 +309,17 @@ static void task(void*)
                 int gy, gp;
                 glance.update(now, false, interacting, gy, gp);
                 glancing = false;
+                if (revisit.move) {
+                    GetStackChan().motion().moveWithSpeed(revisit.pose.yaw, revisit.pose.pitch, kSpeed);
+                    ESP_LOGI(TAG, "idle revisit: checking saved face pose yaw=%d pitch=%d", revisit.pose.yaw, revisit.pose.pitch);
+                }
             }
-            const int targetMs = 10000 / g_hzTenths.load();
-            const int spentMs  = (int)((esp_timer_get_time() - frameStart) / 1000);
-            sleepMs            = std::max(kMinRestMs, targetMs - spentMs);
+            const int activeTenths = g_hzTenths.load();
+            const int idleTenths   = std::min(5, std::max(2, activeTenths / 2));  // slower in idle with no face (e.g. 0.5 Hz at 1.0 Hz)
+            const int effTenths    = (interacting || seen || coast || searching || revisit.dwelling) ? activeTenths : idleTenths;
+            const int targetMs     = 10000 / effTenths;
+            const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
+            sleepMs                = std::max(kMinRestMs, targetMs - spentMs);
         }
     }
     g_scanStart = 0;
@@ -327,7 +338,6 @@ bool setFaceTracking(bool enabled)
 {
     if (enabled) {
         if (!g_enabled || !stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) return false;  // no scanning while the user is in Setup
-        g_lastActive = esp_timer_get_time();
         if (g_run) return true;
         if (g_alive) return false;  // still winding down; idleTick() retries
         g_run = true;
@@ -368,16 +378,11 @@ void noteActivity()
 
 void idleTick(bool conversing)
 {
+    (void)conversing;
     if (!g_enabled) return;
     if (!stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) { g_run = false; return; }
-    const int64_t now = esp_timer_get_time();
-    if (conversing) g_lastActive = now;
-    const bool recent = g_lastActive > 0 && now - g_lastActive < kIdleUnloadUs;  // 0 = never started: boot code owns the first start
-    if (recent && !g_run) setFaceTracking(true);  // retry after a wind-down
-    else if (!recent && g_run) {
-        ESP_LOGI(TAG, "idle for 60 s: unloading the face tracker");
-        g_run = false;
-    }
+    // Keep loaded in idle (at a slower rate) so the robot turns to a face in view.
+    if (!g_run) setFaceTracking(true);
 }
 
 void requestFaceSearch() { g_search = true; }

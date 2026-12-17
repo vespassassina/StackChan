@@ -6,7 +6,8 @@
 
 using namespace stackchan::tracking;
 
-static Detection face(float x, float y, float size = 0.3f, float score = 0.9f) { return {true, x, y, size, score}; }
+static Detection face(float x, float y, float size = 0.3f, float score = 0.75f) { return {true, x, y, size, score}; }
+static Detection strongFace(float x, float y, float size = 0.3f, float score = 0.95f) { return {true, x, y, size, score}; }
 static void lock(DetectionFilter& f, float x = 0, float y = 0)
 {
     for (int i = 0; i < kAcquire; i++) f.update(face(x, y));
@@ -15,14 +16,19 @@ static Detection none() { return {false, 0, 0, 0, 0}; }
 
 int main()
 {
-    // One or two frames are not a face: needs kAcquire agreeing frames.
+    // One moderate frame is not enough: needs kAcquire (2) agreeing frames.
     {
         DetectionFilter f;
         assert(!f.update(face(0.1f, 0.1f)).seen);
-        assert(!f.update(face(0.11f, 0.1f)).seen);
         auto r = f.update(face(0.12f, 0.1f));
         assert(r.seen);
         assert(std::fabs(r.x - 0.12f) < 0.1f);
+    }
+    // Very high score (>= kHighScore) locks on the first frame.
+    {
+        DetectionFilter f;
+        auto r = f.update(strongFace(0.75f, 0.0f));
+        assert(r.seen && std::fabs(r.x - 0.75f) < 0.01f);
     }
     // A lone ghost that jumps away never locks.
     {
