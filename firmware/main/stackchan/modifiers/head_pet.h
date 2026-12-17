@@ -6,11 +6,8 @@
 #pragma once
 #include "../modifiable.h"
 #include "../avatar/decorators/decorators.h"
-#include "../events/wake.h"
 #include "../tracking/face_tracking_service.h"
 #include "../utils/random.h"
-#include <assets/assets.h>
-#include <hal/board/hal_bridge.h>
 #include <smooth_ui_toolkit.hpp>
 #include <hal/hal.h>
 #include <cstdint>
@@ -97,13 +94,6 @@ private:
         avatar.leftEye().setWeight(30);
         avatar.rightEye().setWeight(30);
 
-        // Gentle purr/chime (4 s cooldown, silent in quiet mode).
-        const uint32_t now = GetHAL().millis();
-        if (!stackchan::events::quiet() && (_last_chime_ms == 0 || now - _last_chime_ms >= 4000)) {
-            _last_chime_ms = now;
-            hal_bridge::app_play_sound(OGG_POPDOWN);
-        }
-
         int duration = Random::getInstance().getInt(1600, 2400);
         avatar.removeDecorator(_heart_decorator_id);
         avatar.removeDecorator(_shy_decorator_id);
@@ -150,7 +140,6 @@ private:
     bool _in_happy_state     = false;
     bool _is_waiting_restore = false;
     uint32_t _restore_tick   = 0;
-    uint32_t _last_chime_ms  = 0;
     uint32_t _restore_delay_ms;
     int _heart_decorator_id = -1;
     int _shy_decorator_id   = -1;

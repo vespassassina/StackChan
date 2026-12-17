@@ -376,11 +376,11 @@ void onPet()
     {
         stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
         if (!hal_bridge::is_xiaozhi_idle()) {
-            notifyOrQueue("cuddling", "The user is cuddling and petting you.");
+            notifyOrQueue("cuddling", "The user is gently petting your head right now. React briefly and warmly.");
         } else if (!quiet()) {
             // Option A (D-074): cuddling in idle opens a session and queues the cuddle note.
             interaction();
-            notifyOrQueue("cuddling", "The user is cuddling and petting you.");
+            notifyOrQueue("cuddling", "The user is gently petting your head right now. React briefly and warmly.");
             greet();
         }
     }
