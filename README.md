@@ -14,7 +14,7 @@ server.
 > force-turn the servos by hand.
 
 ## Prebuilt image
-`bin/stackchan-v0.4.4-full.bin` is the whole flash image (bootloader,
+`bin/stackchan-v0.4.5-full.bin` is the whole flash image (bootloader,
 partitions, app, assets). Flash it at 0x0; see [bin/README.md](bin/README.md).
 
 ## What you get
@@ -110,6 +110,8 @@ kept short to save the agent's context.
   the launcher. Closing the agent no longer drops the network.
 - After Change Wi-Fi ends (saved or cancelled) the robot reconnects at once,
   with no reboot.
+- A listen with no talking ends after 2 minutes, back to standby (v0.4.5).
+- No shutter sound when taking a photo (v0.4.5).
 - Setup never auto dims the screen while you are in it.
 
 ### Removed
