@@ -8,11 +8,19 @@
 #include <stackchan/events/quiet.h>
 #include <stackchan/modifiers/behaviour_codec.h>
 #include <stackchan/events/alarm.h>
+#include <stackchan/events/double_talk.h>
 #include <stackchan/events/wake.h>
 #include "hal.h"
 #include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/tracking/face_lock_gesture.h>
 #include <stackchan/leds/led_driver.h>
+#include <stackchan/modifiers/timed.h>
+#include <stackchan/modifiers/wink.h>
+#include <stackchan/sensors/boredom_curve.h>
+#include <stackchan/sensors/light_reaction.h>
 #include <stackchan/sensors/light_state.h>
+#include <stackchan/sensors/prox_curiosity.h>
+#include <stackchan/sensors/sound_reaction.h>
 #include <memory>
 #include <mooncake_log.h>
 #include <nvs_flash.h>
@@ -357,14 +365,20 @@ void requestAttention(bool urgent)
     }
 }
 
+static std::atomic<bool> g_waveInteract{false};
+void setWaveInteract(bool on) { g_waveInteract.store(on, std::memory_order_relaxed); }
+bool waveInteract() { return g_waveInteract.load(std::memory_order_relaxed); }
+
 void onHandNear()
 {
     trace("hand", "near");
-    interaction();  // a wave ends no-talking mode
+    stackchan::sensors::lastInterestingMs.store(GetHAL().millis(), std::memory_order_relaxed);
     if (g_alarm.ringing(GetHAL().millis())) {
         stopAlarm();
         return;
     }
+    if (!g_waveInteract.load(std::memory_order_relaxed)) return;  // off: motion tracking + close curiosity handle it
+    interaction();  // a wave ends no-talking mode
     if (!hal_bridge::is_xiaozhi_idle()) {
         // Mid-conversation: acknowledge and let the agent react.
         static Cooldown waveOnce(8000);
@@ -376,6 +390,123 @@ void onHandNear()
     }
     if (startsTalk(WakeSource::HandNear)) greet();
     else { stackchan::leds::playCue(stackchan::leds::Cue::Wave); trace("greet", "skip: wave does not wake (D-058)"); }
+}
+
+// Organic idle reactions: runs at 50 Hz inside _stackchan_update_task under LvglLockGuard.
+static void organicIdleTick()
+{
+    using namespace stackchan::sensors;
+    using namespace stackchan::tracking;
+    const uint32_t nowMs = GetHAL().millis();
+    const bool idle      = hal_bridge::is_xiaozhi_idle() && botMode.load() && !inSettings.load() && !asleep.load();
+    if (!idle) lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+    auto& sc = GetStackChan();
+    if (!sc.hasAvatar()) return;
+    auto& av = sc.avatar();
+    auto& mo = sc.motion();
+
+    // 1. Face-lock subtle micro-gestures (smile, wink, tiny 2.5 deg nod)
+    if (const uint8_t rawCue = pendingLockCue.exchange(0, std::memory_order_relaxed); rawCue != 0 && idle) {
+        const auto cue = static_cast<LockCue>(rawCue);
+        if (cue == LockCue::Smile) {
+            sc.addModifier(std::make_unique<TimedEmotionModifier>(stackchan::avatar::Emotion::Happy, 1800));
+        } else if (cue == LockCue::WinkLeft || cue == LockCue::WinkRight) {
+            sc.addModifier(std::make_unique<WinkModifier>(cue == LockCue::WinkLeft, 280));
+        } else if (cue == LockCue::MicroNod) {
+            const int y = mo.getCurrentYawAngle();
+            const int p = std::max(30, mo.getCurrentPitchAngle() - 25);  // subtle 2.5 deg dip
+            mo.moveWithSpeed(y, p, 200);
+        }
+    }
+
+    // 2. Eyes-lead-head gaze shift from face_track (200 ms hold, then re-centre)
+    static uint32_t leadClearAt = 0;
+    const int lx = leadEyeX.exchange(0, std::memory_order_relaxed);
+    const int ly = leadEyeY.exchange(0, std::memory_order_relaxed);
+    if ((lx != 0 || ly != 0) && !av.isModifyLocked()) {
+        av.leftEye().setPosition({lx, ly});
+        av.rightEye().setPosition({lx, ly});
+        leadClearAt = nowMs + 220;
+    } else if (leadClearAt && nowMs >= leadClearAt) {
+        leadClearAt = 0;
+        if (!av.isModifyLocked()) {
+            av.leftEye().setPosition({0, 0});
+            av.rightEye().setPosition({0, 0});
+        }
+    }
+
+    // 3. LTR-553 close-object curiosity (converging eyes + inspect tilt) & too-close recoil
+    static ProxCuriosity proxCur;
+    const auto pr = proxCur.step(nowMs, idle, proxNear.load(), proxRaw.load());
+    if (pr == ProxReaction::InspectStart) {
+        lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+        if (!av.isModifyLocked()) {
+            av.leftEye().setPosition({18, 6});
+            av.rightEye().setPosition({-18, 6});
+            av.setEmotion(stackchan::avatar::Emotion::Inquisitive);
+        }
+        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 35), 200);
+    } else if (pr == ProxReaction::InspectEnd) {
+        if (!av.isModifyLocked()) {
+            av.leftEye().setPosition({0, 0});
+            av.rightEye().setPosition({0, 0});
+            av.setEmotion(stackchan::avatar::Emotion::Neutral);
+        }
+    } else if (pr == ProxReaction::Recoil) {
+        lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 40), 350);
+        sc.addModifier(std::make_unique<WinkModifier>(true, 180));
+        sc.addModifier(std::make_unique<WinkModifier>(false, 180));
+    }
+
+    // 4. Room light-change reaction (every ~100 ms)
+    static uint32_t lastSensorStep = 0;
+    static LightReaction lightReact;
+    static SoundReaction soundReact;
+    if (nowMs - lastSensorStep >= 100) {
+        lastSensorStep = nowMs;
+        if (const auto lc = lightReact.step(nowMs, idle && !nightActive.load(), roomLux.load());
+            lc != LightCue::None) {
+            lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+            sc.addModifier(std::make_unique<WinkModifier>(true, 200));
+            sc.addModifier(std::make_unique<WinkModifier>(false, 200));
+            if (lc == LightCue::DarkDrop) {
+                sc.addModifier(std::make_unique<TimedEmotionModifier>(stackchan::avatar::Emotion::Inquisitive, 1500));
+            }
+        }
+        // 5. Idle ambient sound reaction (read-only mic energy, never wakes voice)
+        if (soundReact.step(nowMs, idle, stackchan::events::DoubleTalk::lastMicEnergy().load(std::memory_order_relaxed))) {
+            lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+            sc.addModifier(std::make_unique<TimedEmotionModifier>(stackchan::avatar::Emotion::Inquisitive, 1200));
+            if (!av.isModifyLocked()) {
+                av.leftEye().setPosition({16, -6});
+                av.rightEye().setPosition({16, -6});
+                leadClearAt = nowMs + 600;
+            }
+        }
+        // 6. Daytime boredom / sleepiness curve
+        static BoredomLevel prevBored = BoredomLevel::Alert;
+        if (idle && !nightActive.load() && !proxCur.inspecting()) {
+            const auto bs = boredomAt(nowMs, lastInterestingMs.load(std::memory_order_relaxed));
+            if (bs.level != prevBored) {
+                prevBored = bs.level;
+                if (!av.isModifyLocked()) {
+                    av.leftEye().setWeight(bs.eyeWeight);
+                    av.rightEye().setWeight(bs.eyeWeight);
+                    av.setEmotion(bs.level == BoredomLevel::Drowsy ? stackchan::avatar::Emotion::Sleepy
+                                                                   : stackchan::avatar::Emotion::Neutral);
+                }
+            }
+        } else if (prevBored != BoredomLevel::Alert) {
+            prevBored = BoredomLevel::Alert;
+            if (!av.isModifyLocked()) {
+                av.leftEye().setWeight(100);
+                av.rightEye().setWeight(100);
+                if (av.getEmotion() == stackchan::avatar::Emotion::Sleepy && !nightActive.load())
+                    av.setEmotion(stackchan::avatar::Emotion::Neutral);
+            }
+        }
+    }
 }
 
 // Called from the update loop: repeat the sound, clear the LEDs at timeout.
@@ -407,6 +538,7 @@ static void _stackchan_update_task(void* param)
         stackchan::leds::tick();
         stackchan::events::alarmTick();
         stackchan::events::conversationTick();
+        stackchan::events::organicIdleTick();
         {
             static uint32_t lastIdleTick = 0;
             const uint32_t nowMs = GetHAL().millis();

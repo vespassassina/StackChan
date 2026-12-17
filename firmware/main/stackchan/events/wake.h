@@ -25,7 +25,9 @@ int micSilentDb();
 void interaction();  // a real interaction happened: leaves quiet mode
 void conversationTick();  // update loop: pokes on real talk, ends a silent listen once quiet (D-050)
 void onTouch();     // head touched: stop alarm, else white blink + greeting
-void onHandNear();  // hand over the sensor: stop alarm, else greeting
+void onHandNear();  // hand over the sensor: stop alarm, else greeting (when waveInteract is on)
+void setWaveInteract(bool on);
+bool waveInteract();
 void onPet();       // stroked or held: dark-pink glow
 void startAlarm();  // timer done
 void stopAlarm();

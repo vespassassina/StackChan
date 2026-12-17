@@ -194,3 +194,18 @@ add_executable(face_memory_test face_memory_test.cpp)
 target_include_directories(face_memory_test PRIVATE ../main)
 target_compile_features(face_memory_test PRIVATE cxx_std_17)
 add_test(NAME face_memory_test COMMAND $<TARGET_FILE:face_memory_test>)
+
+add_executable(face_lock_gesture_test face_lock_gesture_test.cpp)
+target_include_directories(face_lock_gesture_test PRIVATE ../main)
+target_compile_features(face_lock_gesture_test PRIVATE cxx_std_17)
+add_test(NAME face_lock_gesture_test COMMAND $<TARGET_FILE:face_lock_gesture_test>)
+
+add_executable(motion_grid_test motion_grid_test.cpp)
+target_include_directories(motion_grid_test PRIVATE ../main)
+target_compile_features(motion_grid_test PRIVATE cxx_std_17)
+add_test(NAME motion_grid_test COMMAND $<TARGET_FILE:motion_grid_test>)
+
+add_executable(organic_idle_test organic_idle_test.cpp)
+target_include_directories(organic_idle_test PRIVATE ../main)
+target_compile_features(organic_idle_test PRIVATE cxx_std_17)
+add_test(NAME organic_idle_test COMMAND $<TARGET_FILE:organic_idle_test>)

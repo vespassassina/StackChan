@@ -2,8 +2,10 @@
 #include <stackchan/sensors/light_state.h>
 #include "face_pid.h"
 #include "detection_filter.h"
+#include "face_lock_gesture.h"
 #include "face_memory.h"
 #include "frame_convert.h"
+#include "motion_grid.h"
 #include "scan_plan.h"
 #include "glance_plan.h"
 #include <application.h>
@@ -14,6 +16,7 @@
 #include <driver/i2c_master.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_random.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -122,8 +125,11 @@ static void task(void*)
         detector.set_score_thr(0.1f, 0);
         detector.set_score_thr(0.35f, 1);  // low: partial faces score weaker; the filter judges
         FaceTracker tracker;
+        FaceTracker motionTracker;
         DetectionFilter filter;
         FaceMemory memory;
+        MotionGrid motionGrid;
+        FaceLockGesture lockGesture;
         GlancePlanner glance;
         bool glancing = false;
         int glanceYaw = 0, glancePitch = 0;
@@ -251,9 +257,24 @@ static void task(void*)
             // Hold the head still for a while after the face drops out, and for the whole
             // interaction: no idle drift away from the user.
             const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
-            const auto revisit     = memory.step(now, !interacting && !searching && now >= g_holdUntil.load(), seen || coast);
+            auto& mCur             = GetStackChan().motion();
+            const int curYaw       = mCur.getCurrentYawAngle();
+            const int curPitch     = mCur.getCurrentPitchAngle();
+            const bool canTrack    = !searching && now >= g_holdUntil.load();
+            const auto mot         = canTrack ? motionGrid.updateRgb(buf, kW, kH, curYaw, curPitch, now, seen, ex, ey)
+                                              : MotionResult{};
+            const bool motControl  = mot.active || mot.steal;
+            if (seen || mot.active) {
+                stackchan::sensors::lastInterestingMs.store((uint32_t)(now / 1000), std::memory_order_relaxed);
+            }
+            if (const auto cue = lockGesture.step(now, !interacting && !searching && !motControl, seen,
+                                                  (int)(esp_random() % 100));
+                cue != LockCue::None) {
+                stackchan::sensors::pendingLockCue.store((uint8_t)cue, std::memory_order_relaxed);
+            }
+            const auto revisit     = memory.step(now, !interacting && !searching && !motControl && now >= g_holdUntil.load(), seen || coast);
             // Stick to the face's spot until it has been unseen for > 60 s (gone).
-            const bool engaged     = seen || coast || searching || revisit.dwelling ||
+            const bool engaged     = seen || coast || searching || motControl || revisit.dwelling ||
                                  (lastSeenAt && now - lastSeenAt < kRevisitAfterUs);
             if (engaged != modifyLocked) {
                 if (engaged && !GetStackChan().motion().isModifyLocked()) {
@@ -284,7 +305,22 @@ static void task(void*)
                         ESP_LOGI(TAG, "scan done: no face");
                     }
                 }
-            } else if (seen || coast) {
+            } else if (mot.active) {
+                auto mout = motionTracker.update(mot.x, mot.y, true, dt);
+                int yaw   = std::clamp(curYaw + (int)mout.yawDelta, kYawMin, kYawMax);
+                int pitch = std::clamp(curPitch + (int)mout.pitchDelta, kPitchMin, kPitchMax);
+                stackchan::sensors::leadEyeX.store(std::clamp((yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
+                stackchan::sensors::leadEyeY.store(std::clamp((curPitch - pitch) / 10, -16, 16), std::memory_order_relaxed);
+                mCur.moveWithSpeed(yaw, pitch, kSpeed);
+                motionGrid.notifyMoved();
+            } else if (mot.returnToFace && memory.count() > 0) {
+                const auto p = memory.slot(0);
+                stackchan::sensors::leadEyeX.store(std::clamp((p.yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
+                stackchan::sensors::leadEyeY.store(std::clamp((curPitch - p.pitch) / 10, -16, 16), std::memory_order_relaxed);
+                mCur.moveWithSpeed(p.yaw, p.pitch, kSpeed);
+                motionGrid.notifyMoved();
+                ESP_LOGI(TAG, "motion ended: returning to face pose yaw=%d pitch=%d", p.yaw, p.pitch);
+            } else if ((seen || coast) && !mot.steal) {
                 auto& m   = GetStackChan().motion();
                 int yaw   = std::clamp(m.getCurrentYawAngle() + (int)out.yawDelta, kYawMin, kYawMax);
                 int pitch = std::clamp(m.getCurrentPitchAngle() + (int)out.pitchDelta, kPitchMin, kPitchMax);
@@ -304,19 +340,24 @@ static void task(void*)
                 } else {
                     glancing = false;
                 }
+                if (std::abs(yaw - curYaw) > kServoStillUnits || std::abs(pitch - curPitch) > kServoStillUnits)
+                    motionGrid.notifyMoved();
                 m.moveWithSpeed(yaw, pitch, kSpeed);
             } else {
                 int gy, gp;
                 glance.update(now, false, interacting, gy, gp);
                 glancing = false;
                 if (revisit.move) {
+                    stackchan::sensors::leadEyeX.store(std::clamp((revisit.pose.yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
+                    stackchan::sensors::leadEyeY.store(std::clamp((curPitch - revisit.pose.pitch) / 10, -16, 16), std::memory_order_relaxed);
                     GetStackChan().motion().moveWithSpeed(revisit.pose.yaw, revisit.pose.pitch, kSpeed);
+                    motionGrid.notifyMoved();
                     ESP_LOGI(TAG, "idle revisit: checking saved face pose yaw=%d pitch=%d", revisit.pose.yaw, revisit.pose.pitch);
                 }
             }
             const int activeTenths = g_hzTenths.load();
             const int idleTenths   = std::min(5, std::max(2, activeTenths / 2));  // slower in idle with no face (e.g. 0.5 Hz at 1.0 Hz)
-            const int effTenths    = (interacting || seen || coast || searching || revisit.dwelling) ? activeTenths : idleTenths;
+            const int effTenths    = (interacting || seen || coast || searching || motControl || revisit.dwelling) ? activeTenths : idleTenths;
             const int targetMs     = 10000 / effTenths;
             const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
             sleepMs                = std::max(kMinRestMs, targetMs - spentMs);

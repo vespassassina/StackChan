@@ -57,8 +57,10 @@ int main()
     auto cf = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;1");
     expect(cf.faceHzTenths == kFaceHzTenthsMin, "face rate clamps low to 0.5 Hz");
     auto old20 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25");
-    expect(old20.faceHzTenths == kFaceHzTenthsDefault, "20 fields: face rate defaults to 1.0 Hz");
-    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;7").bargeIn, "22 fields = foreign, defaults");
+    expect(old20.faceHzTenths == kFaceHzTenthsDefault && !old20.waveInteract, "20 fields: face rate 1.0 Hz, wave interact off");
+    b.waveInteract = true;
+    expect(decodeBehaviour(encodeBehaviour(b)).waveInteract, "waveInteract round trip");
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;7").bargeIn, "23 fields = foreign, defaults");
     b.faceTracking = false;
     expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
     std::cout << "ok\n";

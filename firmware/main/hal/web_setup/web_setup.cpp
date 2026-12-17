@@ -282,6 +282,7 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(bh, "subs", hal_bridge::subtitles_enabled());
     cJSON_AddBoolToObject(bh, "face", stackchan::tracking::faceTrackingEnabled());
     cJSON_AddNumberToObject(bh, "face_hz", stackchan::tracking::faceTrackingHzTenths() / 10.0);
+    cJSON_AddBoolToObject(bh, "wave_interact", stackchan::events::waveInteract());
     cJSON* au = cJSON_AddObjectToObject(o, "audio");  // D-052
     cJSON_AddNumberToObject(au, "volume", GetHAL().getSpeakerVolume());
     cJSON_AddBoolToObject(au, "aec", stackchan::events::aec());
@@ -417,6 +418,7 @@ esp_err_t postHandler(httpd_req_t* req)
             stackchan::events::setQuietSecs(getInt(j.get(), "quiet_secs"));
         stackchan::tracking::setFaceTrackingEnabled(on("face"));
         stackchan::tracking::setFaceTrackingHzTenths(hzTenths);
+        stackchan::events::setWaveInteract(on("wave_interact"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
         return okReply(req);

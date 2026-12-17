@@ -58,6 +58,18 @@ public:
             stackchan.avatar().setEmotion(avatar::Emotion::Neutral);
         }
 
+        // Eyes-lead-head: execute the queued servo move 200 ms after the gaze shifted.
+        if (_has_pending && now >= _pending_at) {
+            _has_pending = false;
+            if (!stackchan.motion().isModifyLocked()) {
+                stackchan.motion().moveWithSpeed(_pending_yaw, _pending_pitch, _pending_speed);
+            }
+            if (!stackchan.avatar().isModifyLocked()) {
+                stackchan.avatar().leftEye().setPosition({0, 0});
+                stackchan.avatar().rightEye().setPosition({0, 0});
+            }
+        }
+
         if (now < _next_tick) {
             return;
         }
@@ -92,7 +104,7 @@ private:
             // Little signs of life: a slow look around, a nod, a think, a face.
             if (act == IdleAction::LookAround) {
                 int yaw = r.getInt(-450, 450);
-                motion.moveWithSpeed(yaw, r.getInt(300, 520), r.getInt(25, 40));  // slow
+                queue_lead_move(stackchan, yaw, r.getInt(300, 520), r.getInt(25, 40));  // slow
             } else if (act == IdleAction::Gesture) {
                 const int k = r.getInt(0, 100);
                 const motion::Gesture g =
@@ -124,30 +136,48 @@ private:
             int target_pitch = uitk::clamp(current.y + diff_pitch, 0, 600);
             int speed        = Random::getInstance().getInt(40, 90);
 
-            // mclog::info("action 2: small move to ({}, {}) in speed {}", target_yaw, target_pitch, speed);
-            motion.moveWithSpeed(target_yaw, target_pitch, speed);
+            queue_lead_move(stackchan, target_yaw, target_pitch, speed);
         } else if (act == IdleAction::Glance) {
             // 【动作 3：快速撇一眼】速度快，跨度中等
             int target_yaw   = Random::getInstance().getInt(-200, 200);
             int target_pitch = Random::getInstance().getInt(150, 300);
             int speed        = Random::getInstance().getInt(100, 170);
 
-            // mclog::info("action 3: quick glance to ({}, {}) in speed {}", target_yaw, target_pitch, speed);
-            motion.moveWithSpeed(target_yaw, target_pitch, speed);
+            queue_lead_move(stackchan, target_yaw, target_pitch, speed);
         } else {
             // 【动作 4：yaw 回正】
             int target_pitch = Random::getInstance().getInt(150, 300);
             int speed        = Random::getInstance().getInt(50, 110);
 
-            // mclog::info("action 4: go home to (0, {}) in speed {}", target_pitch, speed);
-            motion.moveWithSpeed(0, target_pitch, speed);
+            queue_lead_move(stackchan, 0, target_pitch, speed);
         }
+    }
+
+    void queue_lead_move(Modifiable& stackchan, int yaw, int pitch, int speed)
+    {
+        auto cur = stackchan.motion().getCurrentAngles();
+        int gx   = uitk::clamp((yaw - cur.x) / 10, -24, 24);
+        int gy   = uitk::clamp((cur.y - pitch) / 10, -16, 16);
+        if (!stackchan.avatar().isModifyLocked()) {
+            stackchan.avatar().leftEye().setPosition({gx, gy});
+            stackchan.avatar().rightEye().setPosition({gx, gy});
+        }
+        _pending_yaw   = yaw;
+        _pending_pitch = pitch;
+        _pending_speed = speed;
+        _pending_at    = GetHAL().millis() + 200;
+        _has_pending   = true;
     }
 
     uint32_t _interval_min;
     uint32_t _interval_max;
     uint32_t _next_tick = 0;
     uint32_t _revert_face_at = 0;
+    bool _has_pending   = false;
+    int _pending_yaw    = 0;
+    int _pending_pitch  = 0;
+    int _pending_speed  = 50;
+    uint32_t _pending_at = 0;
     bool _paused        = false;
 };
 

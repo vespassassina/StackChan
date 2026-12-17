@@ -32,14 +32,15 @@ static std::string optionsJson()
     char b[320];
     snprintf(b, sizeof b,
              "{\"quiet\":%s,\"quiet_seconds\":%d,\"quiet_now\":%s,\"barge_in\":%s,\"barge_gap_ms\":%d,"
-             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s,\"face_tracking_hz\":%.1f}",
+             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s,\"face_tracking_hz\":%.1f,\"wave_interact\":%s}",
              stackchan::events::quietEnabled() ? "true" : "false", stackchan::events::quietSecs(),
              stackchan::events::quiet() ? "true" : "false", stackchan::events::bargeIn() ? "true" : "false",
              stackchan::events::bargeGapMs(), stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
              stackchan::sensors::nightDimEnabled.load() ? "true" : "false",
              hal_bridge::subtitles_enabled() ? "true" : "false",
              stackchan::tracking::faceTrackingEnabled() ? "true" : "false",
-             stackchan::tracking::faceTrackingHzTenths() / 10.0);
+             stackchan::tracking::faceTrackingHzTenths() / 10.0,
+             stackchan::events::waveInteract() ? "true" : "false");
     return b;
 }
 
@@ -232,7 +233,8 @@ void Hal::xiaozhi_mcp_init()
                       Property("night_dim", kPropertyTypeString, std::string("")),
                       Property("subtitles", kPropertyTypeString, std::string("")),
                       Property("face_tracking", kPropertyTypeString, std::string("")),
-                      Property("face_tracking_hz", kPropertyTypeString, std::string(""))}),
+                      Property("face_tracking_hz", kPropertyTypeString, std::string("")),
+                      Property("wave_interact", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& pr) -> ReturnValue {
             auto flag = [&](const char* k, auto&& apply) {
                 auto v = pr[k].template value<std::string>();
@@ -246,6 +248,7 @@ void Hal::xiaozhi_mcp_init()
             flag("night_dim", [](bool on) { stackchan::sensors::nightDimEnabled.store(on); });
             flag("subtitles", [](bool on) { hal_bridge::set_subtitles(on); });
             flag("face_tracking", [](bool on) { stackchan::tracking::setFaceTrackingEnabled(on); });
+            flag("wave_interact", [](bool on) { setWaveInteract(on); });
             int qs = pr["quiet_seconds"].value<int>();
             if (qs >= 0) setQuietSecs(qs);
             int bg = pr["barge_gap_ms"].value<int>();

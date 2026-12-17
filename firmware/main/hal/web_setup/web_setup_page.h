@@ -76,6 +76,7 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="Show what it says">Subtitles</span><input type="checkbox" id="h_subs"></div>
 <div class="sw"><span title="Camera and face following. Runs slower when idle; off frees RAM.">Face tracking</span><input type="checkbox" id="h_face"></div>
 <div class="sw"><span title="Target face analysis rate (0.5 to 5 Hz). Lower leaves more CPU and PSRAM bandwidth for audio.">Face rate (Hz)</span><input type="number" id="h_face_hz" min="0.5" max="5" step="0.5" style="width:5em"></div>
+<div class="sw"><span title="Hand wave notifies the agent / ends quiet mode. Off uses motion tracking and close-object curiosity instead (alarms still stop).">Wave triggers interaction</span><input type="checkbox" id="h_wave_interact"></div>
 <div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
 
 <div class="card" id="net"><h2 title="Network: fixed IP"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01"/></svg>Network</h2>
@@ -126,14 +127,14 @@ let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brigh
 function fill(s){
   const d=s.device;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
   $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
-  const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_face_hz').value=h.face_hz;
+  const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face','wave_interact'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_face_hz').value=h.face_hz;
   const u=s.audio;$('u_vol').value=u.volume;$('u_aec').checked=u.aec;$('u_barge').checked=u.barge;['barge_gap','mic_speak','mic_silent'].forEach(k=>$('u_'+k).value=u[k]);
   const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
 }
 function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
 $('n_fixed').onchange=netView;
 $('d_save').onclick=()=>act('d_save','d_res','device',{tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
-$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,face_hz:+$('h_face_hz').value}),'saved');
+$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face','wave_interact'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,face_hz:+$('h_face_hz').value}),'saved');
 $('u_save').onclick=()=>act('u_save','u_res','audio',{volume:+$('u_vol').value,aec:$('u_aec').checked,barge:$('u_barge').checked,barge_gap:+$('u_barge_gap').value,mic_speak:+$('u_mic_speak').value,mic_silent:+$('u_mic_silent').value},'saved');
 $('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
 load();

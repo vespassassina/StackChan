@@ -21,6 +21,9 @@ std::atomic<float> roomLux{0.0f};
 std::atomic<int> proxRaw{0};
 std::atomic<bool> proxNear{false};
 std::atomic<float> accelX{0.0f}, accelY{0.0f}, accelZ{0.0f};
+std::atomic<uint32_t> lastInterestingMs{0};
+std::atomic<uint8_t> pendingLockCue{0};
+std::atomic<int> leadEyeX{0}, leadEyeY{0};
 std::atomic<bool> autoDimEnabled{true};
 std::atomic<bool> nightDimEnabled{true};
 std::atomic<bool> asleep{false};
@@ -89,7 +92,7 @@ void lightTask(void*)
                 mclog::tagInfo(_tag, "near (ps {})", raw);
                 { char d[32]; snprintf(d, sizeof d, "near ps=%d", (int)raw); stackchan::events::trace("prox", d); }
                 stackchan::events::onHandNear();
-                stackchan::tracking::requestFaceSearch();
+                if (stackchan::events::waveInteract()) stackchan::tracking::requestFaceSearch();
             } else if (ev == ProxEvent::Far) {
                 mclog::tagInfo(_tag, "far (ps {})", raw);
                 { char d[32]; snprintf(d, sizeof d, "far ps=%d", (int)raw); stackchan::events::trace("prox", d); }
