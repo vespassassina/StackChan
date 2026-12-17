@@ -846,8 +846,14 @@ uint8_t hal_bridge::board_get_speaker_volume()
 void hal_bridge::toggle_xiaozhi_chat_state()
 {
     auto& app = Application::GetInstance();
-    if (app.GetDeviceState() == kDeviceStateStarting) {
-        // EnterWifiConfigMode();
+    const auto state = app.GetDeviceState();
+    if (state == kDeviceStateStarting) {
+        return;
+    }
+    if (state == kDeviceStateSpeaking) {
+        // Screen tap or head double-tap while talking aborts speech AND closes the session (D-076).
+        app.AbortSpeaking(kAbortReasonNone);
+        app.EndListeningSession();
         return;
     }
     app.ToggleChatState();

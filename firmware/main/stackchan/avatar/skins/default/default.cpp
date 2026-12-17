@@ -39,7 +39,10 @@ std::unique_ptr<Decorator> DefaultAvatar::makeExtras(const Emotion& emotion)
     switch (emotion) {
         case Emotion::Worried:
         case Emotion::Scared:
+        case Emotion::Stressed:
             return std::make_unique<SweatDecorator>(lv_screen_active());
+        case Emotion::Straining:
+            return std::make_unique<ShyDecorator>(lv_screen_active(), 0);
         case Emotion::Nerdy:
             return std::make_unique<GlassesDecorator>(lv_screen_active(), false);
         case Emotion::Cool:

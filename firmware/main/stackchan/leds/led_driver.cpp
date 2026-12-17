@@ -67,7 +67,7 @@ void tick()
     static bool prev_valid = false;
 
     uint32_t now = GetHAL().millis();
-    if (now - last < 40) return;
+    if (now - last < 20) return;  // 50 Hz refresh for smoother fades (D-076)
     last = now;
 
     State s{static_cast<Phase>(g_phase.load()), static_cast<Mood>(g_mood.load())};
@@ -77,7 +77,10 @@ void tick()
         const uint32_t cu = g_cue_at.load();
         const Cue cue     = static_cast<Cue>(g_cue.load());
         const bool night  = stackchan::sensors::nightActive.load();
-        if (g_alarm.load() && idleAlarmAllowed(night)) {
+        const uint32_t rb = g_rainbow_at.load();
+        if (rb != 0 && !night && now - (rb - 1) < kRainbowMs + 40) {
+            f = renderRainbow(now - (rb - 1));
+        } else if (g_alarm.load() && idleAlarmAllowed(night)) {
             f = renderAlarm(now);
         } else if (cu != 0 && idleAllows(cue, night) && now - (cu - 1) < cueDurationMs(cue)) {
             f = renderCue(cue, now - (cu - 1));

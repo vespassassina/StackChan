@@ -323,7 +323,7 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.set_emotion, look_at, play_sound, set_auto_dim, get_status tools");
     mcp_server.AddTool("self.robot.set_emotion",
                        "Set the robot's facial expression. emotion: neutral, happy, angry, sad, doubt, sleepy, worried, "
-                       "thinking, scared, cool (shades), nerdy (glasses), inquisitive or unsatisfied. "
+                       "thinking, scared, cool (shades), nerdy (glasses), inquisitive, unsatisfied, stressed or straining (pushing_hard). "
                        "It stays until changed; set neutral to return to normal.",
                        PropertyList({Property("emotion", kPropertyTypeString, std::string("neutral"))}),
                        [](const PropertyList& properties) -> ReturnValue {
@@ -343,7 +343,9 @@ void Hal::xiaozhi_mcp_init()
                            else if (name == "nerdy") e = Emotion::Nerdy;
                            else if (name == "inquisitive") e = Emotion::Inquisitive;
                            else if (name == "unsatisfied") e = Emotion::Unsatisfied;
-                           else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy, worried, thinking, scared, cool, nerdy, inquisitive, unsatisfied\"}");
+                           else if (name == "stressed") e = Emotion::Stressed;
+                           else if (name == "straining" || name == "pushing_hard") e = Emotion::Straining;
+                           else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy, worried, thinking, scared, cool, nerdy, inquisitive, unsatisfied, stressed, straining\"}");
                            LvglLockGuard lock;
                            GetStackChan().avatar().setEmotion(e);
                            return std::string("{\"ok\":true}");

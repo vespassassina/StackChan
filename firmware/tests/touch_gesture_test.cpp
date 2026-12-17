@@ -65,11 +65,11 @@ int main()
         g.lift(200);
         assert(g.log.empty());
     }
-    {  // one pad at full strength for 250 ms is a ghost (measured 60-324 ms, mostly ~100): no touch
+    {  // one pad at full strength for 100 ms is a short noise blip: no touch
         Rig g;
-        g.hold(0, 250);
+        g.hold(0, 100);
         g.lift(200);
-        g.hold(1, 250);
+        g.hold(1, 100);
         g.lift(200);
         assert(g.log.empty());
     }
@@ -89,20 +89,20 @@ int main()
         assert(g.count(Gesture::DoubleTap) == 0);
         assert(g.count(Gesture::LongPress) == 0);
     }
-    {  // double tap
+    {  // quick realistic double tap (~200 ms each, 200 ms gap)
         Rig g;
-        g.hold(0, 350);
-        g.lift(150);
-        g.hold(0, 350);
+        g.hold(0, 200);
+        g.lift(200);
+        g.hold(0, 200);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 1);
     }
     {  // two taps too far apart are two taps, not a double
         Rig g;
-        g.hold(0, 350);
-        g.lift(600);
-        g.hold(0, 350);
+        g.hold(0, 200);
+        g.lift(900);
+        g.hold(0, 200);
         g.lift(100);
         assert(g.count(Gesture::Tap) == 2);
         assert(g.count(Gesture::DoubleTap) == 0);

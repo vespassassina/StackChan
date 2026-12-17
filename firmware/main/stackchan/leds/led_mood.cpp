@@ -228,9 +228,10 @@ Frame renderAlarm(uint32_t t_ms)
 
 Frame renderInteract(uint32_t t_ms)
 {
-    // 30 fades per minute (2000 ms period), calm blue breathing.
-    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 2000) / 2000.0f);
-    return tinted(0.15f + 0.85f * w, 0.0f, 0.2f, 1.0f);
+    // 15 slow breaths per minute (4000 ms period), gamma-curved for silky low-level fades.
+    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 4000) / 4000.0f);
+    const float s = w * w * (3.0f - 2.0f * w);  // smoothstep easing
+    return tinted(0.10f + 0.90f * s, 0.0f, 0.2f, 1.0f);
 }
 
 Frame renderSearch(uint32_t t_ms)

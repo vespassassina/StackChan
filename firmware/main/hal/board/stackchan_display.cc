@@ -406,6 +406,10 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         avatar.setEmotion(Emotion::Inquisitive);
     } else if (strcmp(emotion, "unsatisfied") == 0 || strcmp(emotion, "disappointed") == 0) {
         avatar.setEmotion(Emotion::Unsatisfied);
+    } else if (strcmp(emotion, "stressed") == 0 || strcmp(emotion, "anxious") == 0) {
+        avatar.setEmotion(Emotion::Stressed);
+    } else if (strcmp(emotion, "straining") == 0 || strcmp(emotion, "pushing_hard") == 0) {
+        avatar.setEmotion(Emotion::Straining);
     } else {
         ESP_LOGW(TAG, "Unknown emotion: %s, using NEUTRAL", emotion);
         avatar.setEmotion(Emotion::Neutral);

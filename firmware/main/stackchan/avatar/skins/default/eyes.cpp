@@ -141,6 +141,12 @@ void DefaultEyes::setEmotion(const Emotion& emotion)
         case Emotion::Unsatisfied:  // heavy lid, drooping outer corners
             apply_style(58, 300);
             break;
+        case Emotion::Stressed:  // tense uneven brows, strained squint
+            apply_style(74, -550, 62, 550);
+            break;
+        case Emotion::Straining:  // pushing hard: eyes squeezed tight inward (> <)
+            apply_style(28, 700);
+            break;
         default:
             break;
     }

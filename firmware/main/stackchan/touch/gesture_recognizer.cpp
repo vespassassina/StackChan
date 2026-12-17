@@ -44,8 +44,8 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
                 _start_pos  = pos;
                 _press_ms   = _candidate_ms;
                 _long_fired = false;
-                // Decide at press time whether this touch can finish a double tap.
-                _second_tap = _have_tap && (now_ms - _last_tap_ms) <= _cfg.double_gap_ms;
+                // Decide at press time whether this touch can finish a double tap (gap measured from touch-down).
+                _second_tap = _have_tap && (_candidate_ms - _last_tap_ms) <= _cfg.double_gap_ms;
                 emit(Gesture::Press);
             }
             break;

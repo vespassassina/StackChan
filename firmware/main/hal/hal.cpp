@@ -262,7 +262,7 @@ void conversationTick()
     static bool wasIdle = true;
     static int64_t seenSpeech = 0;
     const bool idle = hal_bridge::is_xiaozhi_idle();
-    if (wasIdle && !idle) interaction();  // a session just started: wake word, screen tap, touch, wave
+    if (wasIdle && !idle) interaction();  // a session just started (WakeWordInvoke plays upward swoop OGG_POPUP)
     wasIdle = idle;
     if (!idle && hal_bridge::audio_output_active()) interaction();  // the robot is talking (not the end chime)
     const int64_t spoke = hal_bridge::app_last_user_speech_us();
@@ -374,7 +374,7 @@ void onPet()
     static Cooldown once(3000);
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
     {
-        stackchan::leds::playCue(stackchan::leds::Cue::Cuddle);
+        stackchan::leds::playRainbow();  // rainbow LEDs on pet (D-076)
         if (!hal_bridge::is_xiaozhi_idle()) {
             notifyOrQueue("cuddling", "The user is gently petting your head right now. React briefly and warmly.");
         } else if (!quiet()) {

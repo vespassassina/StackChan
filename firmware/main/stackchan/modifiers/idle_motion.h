@@ -111,8 +111,12 @@ private:
                     k < 50 ? motion::Gesture::Nod : (k < 80 ? motion::Gesture::Think : motion::Gesture::Meh);
                 if (gestureHook) gestureHook(g);
             } else {
-                stackchan.avatar().setEmotion(r.getInt(0, 100) < 60 ? avatar::Emotion::Happy : avatar::Emotion::Doubt);
-                _revert_face_at = GetHAL().millis() + r.getInt(2000, 3500);
+                static const avatar::Emotion kIdleFaces[] = {
+                    avatar::Emotion::Happy,      avatar::Emotion::Doubt,   avatar::Emotion::Inquisitive,
+                    avatar::Emotion::Thinking,   avatar::Emotion::Cool,    avatar::Emotion::Nerdy,
+                };
+                stackchan.avatar().setEmotion(kIdleFaces[r.getInt(0, 5)]);
+                _revert_face_at = GetHAL().millis() + r.getInt(2200, 3800);
             }
             return;
         }

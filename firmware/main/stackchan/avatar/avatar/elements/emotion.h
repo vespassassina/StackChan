@@ -21,6 +21,8 @@ enum class Emotion {
     Nerdy,
     Inquisitive,
     Unsatisfied,
+    Stressed,
+    Straining,
 };
 
 }  // namespace stackchan::avatar
