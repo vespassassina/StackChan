@@ -214,3 +214,8 @@ add_executable(notify_queue_test notify_queue_test.cpp)
 target_include_directories(notify_queue_test PRIVATE ../main)
 target_compile_features(notify_queue_test PRIVATE cxx_std_17)
 add_test(NAME notify_queue_test COMMAND $<TARGET_FILE:notify_queue_test>)
+
+add_executable(color_follower_test color_follower_test.cpp)
+target_include_directories(color_follower_test PRIVATE ../main)
+target_compile_features(color_follower_test PRIVATE cxx_std_17)
+add_test(NAME color_follower_test COMMAND $<TARGET_FILE:color_follower_test>)

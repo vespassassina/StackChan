@@ -6,6 +6,7 @@
 #include "face_memory.h"
 #include "frame_convert.h"
 #include "motion_grid.h"
+#include "color_follower.h"
 #include "scan_plan.h"
 #include "glance_plan.h"
 #include <application.h>
@@ -129,6 +130,9 @@ static void task(void*)
         DetectionFilter filter;
         FaceMemory memory;
         MotionGrid motionGrid;
+        ColorFollower colorFollower;
+        static uint8_t colorGrid[kCgN * 3];
+        bool wasProx = false;
         FaceLockGesture lockGesture;
         GlancePlanner glance;
         bool glancing = false;
@@ -167,7 +171,7 @@ static void task(void*)
             bool seen = lastSeen;
             bool coast = lastCoast;
             float ex = lastEx, ey = lastEy;
-            const bool runCnn = (frameStart >= nextCnnAt) || searching;
+            const bool runCnn = !colorFollower.locked() && ((frameStart >= nextCnnAt) || searching);  // no CNN while following colour (D-085)
             uint8_t rawGrid[kGridN];
             {
                 auto lock = camera->TryLockFrame();
@@ -195,6 +199,7 @@ static void task(void*)
                     }
                     printf("FRMEND\n");
                 }
+                sampleRgbGrid(buf, kW, kH, colorGrid);  // raw colour, before stretchContrast
                 if (runCnn) stretchContrast(buf, kW, kH);
             }
             Detection det;
@@ -279,7 +284,24 @@ static void task(void*)
             const auto mot         = canTrack ? motionGrid.updateGrid(rawGrid, curYaw, curPitch, now, seen, ex, ey,
                                                                       stackchan::sensors::proxNear.load())
                                               : MotionResult{};
-            const bool motControl  = mot.active || mot.steal;
+            // Colour follower (D-085): seed on a proximity edge or a motion hit, release when a conversation starts.
+            const bool prox = stackchan::sensors::proxNear.load();
+            ColorResult col;
+            if (interacting) {
+                col = colorFollower.stop(now);
+            } else if (canTrack && !colorFollower.locked()) {
+                bool ok = false;
+                if (prox && !wasProx) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
+                else if (mot.active) ok = colorFollower.seed(colorGrid, mot.x, mot.y, now, seen);
+                if (ok) ESP_LOGI(TAG, "colour lock (stolen=%d)", (int)seen);
+            }
+            wasProx = prox;
+            if (colorFollower.locked()) {
+                col = colorFollower.update(colorGrid, now);
+                if (!colorFollower.locked()) ESP_LOGI(TAG, "colour release (return=%d)", (int)col.returnToFace);
+            }
+            const bool colLocked   = colorFollower.locked();
+            const bool motControl  = mot.active || mot.steal || colLocked;
             if (seen || mot.active) {
                 stackchan::sensors::lastInterestingMs.store((uint32_t)(now / 1000), std::memory_order_relaxed);
             }
@@ -321,6 +343,19 @@ static void task(void*)
                         ESP_LOGI(TAG, "scan done: no face");
                     }
                 }
+            } else if (col.active) {
+                const int dy = std::clamp((int)(col.x * 220.0f), -200, 200);
+                const int dp = std::clamp((int)(-col.y * 140.0f), -120, 120);
+                if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
+                    const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
+                    const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
+                    stackchan::sensors::leadEyeX.store(std::clamp(dy / 10, -24, 24), std::memory_order_relaxed);
+                    stackchan::sensors::leadEyeY.store(std::clamp(-dp / 10, -16, 16), std::memory_order_relaxed);
+                    mCur.moveWithSpeed(yaw, pitch, 450);
+                    motionGrid.notifyMoved();
+                }
+            } else if (colLocked) {
+                // colour briefly lost: hold the head, no face PID on stale data
             } else if (mot.active) {
                 // Direct proportional turn toward motion centroid so hand-following tracks smoothly (D-084).
                 const int dy = std::clamp((int)(mot.x * 260.0f), -250, 250);
@@ -334,7 +369,7 @@ static void task(void*)
                     motionGrid.notifyMoved();
                     ESP_LOGI(TAG, "mot follow cells=%d off=%.2f,%.2f -> yaw=%d pitch=%d", mot.cells, mot.x, mot.y, yaw, pitch);
                 }
-            } else if (mot.returnToFace && memory.count() > 0) {
+            } else if ((col.returnToFace || mot.returnToFace) && memory.count() > 0) {
                 const auto p = memory.slot(0);
                 stackchan::sensors::leadEyeX.store(std::clamp((p.yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
                 stackchan::sensors::leadEyeY.store(std::clamp((curPitch - p.pitch) / 10, -16, 16), std::memory_order_relaxed);
@@ -386,7 +421,7 @@ static void task(void*)
             if (runCnn) nextCnnAt = frameStart + (int64_t)cnnPeriodMs * 1000LL;
             // Run cheap 16x12 MotionGrid luma diff at ~6.5 Hz (150 ms) while actively chasing motion,
             // and ~3 Hz (330 ms) otherwise, with zero extra CNN cost (D-083, D-084).
-            const int lumaPeriodMs = (motControl || stackchan::sensors::proxNear.load()) ? 150 : 330;
+            const int lumaPeriodMs = colLocked ? 125 : ((motControl || prox) ? 150 : 330);
             const int targetMs     = std::min(cnnPeriodMs, lumaPeriodMs);
             const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
             sleepMs                = std::max(kMinRestMs, targetMs - spentMs);

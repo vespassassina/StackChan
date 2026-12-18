@@ -41,6 +41,9 @@ partitions, app, assets). Flash it at 0x0; see [bin/README.md](bin/README.md).
   at boot, on head touch, on wake word and when something comes close
   (proximity sensor). A face must be seen in agreeing frames before the head
   follows it. An option, on by default; the tracker unloads after 60 s idle.
+- **Colour follower.** A hand or object that moves in view, or a proximity
+  edge, locks onto its colour. The head follows it for up to 12 s, holds when
+  it pauses, and returns to the last face when it leaves.
 - **More faces.** Worried, thinking, scared, cool, nerdy, inquisitive,
   unsatisfied.
 - **Conversation feel.** Lip sync to audible sound only, a thinking cue and
