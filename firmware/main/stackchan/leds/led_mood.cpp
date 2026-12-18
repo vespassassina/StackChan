@@ -272,4 +272,12 @@ Frame renderStandby(uint32_t t_ms)
     return fillFrame(0, 0, uint8_t(2 + 28 * w));
 }
 
+Frame renderTrack(Track k)
+{
+    constexpr uint8_t kTrackLevel = 51;  // 20% of 255
+    if (k == Track::Object) return fillFrame(0, kTrackLevel, 0);
+    if (k == Track::Face) return fillFrame(kTrackLevel, kTrackLevel, kTrackLevel);
+    return Frame{};
+}
+
 }  // namespace stackchan::leds

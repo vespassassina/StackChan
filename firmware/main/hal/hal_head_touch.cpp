@@ -59,7 +59,7 @@ static void _head_touch_update_task(void* param)
             boot_recal_done = true;
             vTaskDelay(pdMS_TO_TICKS(500));
             mclog::tagInfo(_tag, "post-boot recalibrating Si12T");
-            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_3);
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
         }
@@ -142,7 +142,7 @@ static void _head_touch_update_task(void* param)
         }
         if (need_recal) {
             mclog::tagWarn(_tag, "pad drift/stuck, recalibrating l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
-            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_3);
             prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
@@ -164,7 +164,7 @@ void Hal::head_touch_init()
     };
     static si12t_handle_t si12t;
     si12t_init(&si12t_cfg, &si12t);
-    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);  // LEVEL_2 + post-boot recal (D-079, D-081)
+    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_3);  // LEVEL_3 + post-boot recal (D-079, D-081)
 
     // xTaskCreateWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, MALLOC_CAP_SPIRAM);
     xTaskCreatePinnedToCoreWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, 1,

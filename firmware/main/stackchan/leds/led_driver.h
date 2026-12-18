@@ -11,6 +11,7 @@ void playCue(Cue c);          // one-shot: found, error, low battery, touch
 void flashFound();            // face found: yellow double flash
 void setSweep(bool on);       // firmware update: white comet both sides
 void setAlarm(bool on);       // timer done: white blinks until cleared
+void setTracking(Track k);  // D-091: call every frame; shown in idle while fresh (<1.2 s)
 void setSearching(bool on);   // looking for a face: yellow pulse
 void tick();  // call often; renders at ~25 Hz and only writes when the frame changed
 

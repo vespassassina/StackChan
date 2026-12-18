@@ -33,6 +33,8 @@ void playRainbow(uint32_t duration_ms)
 static std::atomic<uint32_t> g_cue_at{0};
 static std::atomic<uint8_t> g_cue{0};
 static std::atomic<bool> g_searching{false};
+static std::atomic<uint8_t> g_track{0};
+static std::atomic<uint32_t> g_track_at{0};
 static std::atomic<bool> g_alarm{false};
 static std::atomic<bool> g_sweep{false};
 
@@ -55,6 +57,12 @@ void setSweep(bool on)
 void setAlarm(bool on)
 {
     g_alarm = on;
+}
+
+void setTracking(Track k)
+{
+    g_track    = static_cast<uint8_t>(k);
+    g_track_at = GetHAL().millis() + 1;  // 0 means never
 }
 
 void setSearching(bool on)
@@ -87,6 +95,9 @@ void tick()
             f = renderAlarm(now);
         } else if (cu != 0 && idleAllows(cue, night) && now - (cu - 1) < cueDurationMs(cue)) {
             f = renderCue(cue, now - (cu - 1));
+        } else if (const uint32_t ta = g_track_at.load();
+                   g_track.load() != 0 && !night && ta != 0 && now - (ta - 1) < 1200) {
+            f = renderTrack(static_cast<Track>(g_track.load()));
         } else {
             static Battery bat;
             static uint32_t last_poll = 0, changed_at = 0;

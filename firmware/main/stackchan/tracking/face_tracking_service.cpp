@@ -302,6 +302,9 @@ static void task(void*)
             }
             const bool colLocked   = colorFollower.locked();
             const bool motControl  = mot.active || mot.steal || colLocked;
+            // D-091: LED tracking indicator. Object (colour lock or motion) wins over face.
+            if (colLocked || mot.active) stackchan::leds::setTracking(stackchan::leds::Track::Object);
+            else if (seen || coast) stackchan::leds::setTracking(stackchan::leds::Track::Face);
             if (seen || mot.active) {
                 stackchan::sensors::lastInterestingMs.store((uint32_t)(now / 1000), std::memory_order_relaxed);
             }

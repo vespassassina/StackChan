@@ -75,6 +75,9 @@ constexpr uint32_t kAlarmPeriodMs = 1200;
 Frame renderAlarm(uint32_t t_ms);
 // Interaction on: smooth mood-tinted pulse (defaults to calm blue for Neutral).
 Frame renderInteract(uint32_t t_ms);
+// D-091: tracking indicator. Object lock = green, face = white, all LEDs at 20% (51/255).
+enum class Track : uint8_t { None, Face, Object };
+Frame renderTrack(Track k);
 Frame renderInteract(Mood mood, uint32_t t_ms);
 // Search: yellow breathing while the robot looks for a face.
 Frame renderSearch(uint32_t t_ms);

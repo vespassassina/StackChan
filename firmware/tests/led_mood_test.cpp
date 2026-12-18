@@ -256,6 +256,16 @@ int main()
         assert(str.r > 40 && str.g > 10 && str.b == 0);
     }
 
+    {
+        // D-091: tracking indicator: object = green, face = white, 20% (51), all 12 LEDs; None = dark.
+        Frame o = renderTrack(Track::Object), f = renderTrack(Track::Face), n = renderTrack(Track::None);
+        for (int i = 0; i < 12; i++) {
+            assert(o.led[i].r == 0 && o.led[i].g == 51 && o.led[i].b == 0);
+            assert(f.led[i].r == 51 && f.led[i].g == 51 && f.led[i].b == 51);
+            assert(n.led[i].r == 0 && n.led[i].g == 0 && n.led[i].b == 0);
+        }
+    }
+
     std::puts("led_mood_test ok");
     return 0;
 }
