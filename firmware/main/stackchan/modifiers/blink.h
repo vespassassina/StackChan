@@ -79,6 +79,9 @@ public:
                 // 闭眼瞬间，先备份当前权重（以防外部中途修改了权重）
                 _left_eye_weight  = stackchan.avatar().leftEye().getWeight();
                 _right_eye_weight = stackchan.avatar().rightEye().getWeight();
+                // D-095: never remember a closed eye (a wink may hold it at 25) as the open weight.
+                if (_left_eye_weight <= 25) _left_eye_weight = 100;
+                if (_right_eye_weight <= 25) _right_eye_weight = 100;
 
                 apply_eye_weights(stackchan, 25, 25);
             } else {

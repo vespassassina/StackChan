@@ -19,6 +19,8 @@ public:
             if (stackchan.avatar().isModifyLocked()) { requestDestroy(); return; }
             _started     = true;
             _prev_weight = eye.getWeight();
+            // D-095: a blink may have the eye closed (25) right now. Saving that would leave it stuck half shut.
+            if (_prev_weight <= 25) _prev_weight = 100;
             eye.setWeight(25);
             return;
         }
