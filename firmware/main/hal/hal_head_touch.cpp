@@ -104,7 +104,7 @@ static void _head_touch_update_task(void* param)
         bool need_recal = gate.takeRecalibrate();
         int n = recognizer.update(gated, GetHAL().millis(), events);
         // D-094: the first baseline drifts a few seconds after boot. Recalibrate again at +8 s (pads clear),
-        // and ignore gestures for the first 20 s so a settling pad never starts a conversation.
+        // and ignore gestures for the first 10 s so a settling pad never starts a conversation.
         const uint32_t since_boot = GetHAL().millis() - boot_recal_ms;
         if (!boot_recal2_done && since_boot >= 8000) {
             boot_recal2_done = true;
@@ -114,7 +114,7 @@ static void _head_touch_update_task(void* param)
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
         }
-        if (since_boot < 20000) n = 0;
+        if (since_boot < 10000) n = 0;
         // Auto-recalibrate if a drifting pad triggers >= 3 single-pad presses in 10 s without a real swipe/double-tap (D-078).
         static uint32_t burst_win_ms = 0;
         static int burst_presses     = 0;
