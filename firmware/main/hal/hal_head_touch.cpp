@@ -59,7 +59,7 @@ static void _head_touch_update_task(void* param)
             boot_recal_done = true;
             vTaskDelay(pdMS_TO_TICKS(500));
             mclog::tagInfo(_tag, "post-boot recalibrating Si12T");
-            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
         }
@@ -67,13 +67,13 @@ static void _head_touch_update_task(void* param)
         static uint8_t prev_ok[3] = {0, 0, 0};
         if (si12t_read_touch_result(si12t, &touch_result) != ESP_OK) {
             prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
-            vTaskDelay(pdMS_TO_TICKS(50));
+            vTaskDelay(pdMS_TO_TICKS(25));
             continue;
         }
         si12t_parse_touch_result_to(touch_result, intensity);
 
         // Servo swings couple noise into the capacitive pads, but tiny 1-tick holding buzz keeps isMoving()
-        // true permanently. Gate only on real angular motion (> 0.8 deg per 50 ms = > 16 deg/s) + 500 ms settle (D-073, D-078).
+        // true permanently. Gate only on real angular motion (> 0.4 deg per 25 ms = > 16 deg/s) + 500 ms settle (D-073, D-081).
         static uint32_t last_move_ms = 0;
         static int prev_yaw = 0, prev_pitch = 0;
         static bool have_prev = false;
@@ -81,7 +81,7 @@ static void _head_touch_update_task(void* param)
         if (GetStackChan().hasMotion()) {
             auto a = GetStackChan().motion().getCurrentAngles();
             if (have_prev) {
-                fast_move = std::abs(a.x - prev_yaw) > 8 || std::abs(a.y - prev_pitch) > 8;
+                fast_move = std::abs(a.x - prev_yaw) > 4 || std::abs(a.y - prev_pitch) > 4;
             }
             prev_yaw   = a.x;
             prev_pitch = a.y;
@@ -142,13 +142,13 @@ static void _head_touch_update_task(void* param)
         }
         if (need_recal) {
             mclog::tagWarn(_tag, "pad drift/stuck, recalibrating l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
-            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
             prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
         }
 
-        vTaskDelay(pdMS_TO_TICKS(50));
+        vTaskDelay(pdMS_TO_TICKS(25));
     }
 }
 
@@ -164,7 +164,7 @@ void Hal::head_touch_init()
     };
     static si12t_handle_t si12t;
     si12t_init(&si12t_cfg, &si12t);
-    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);  // was 3, then 1: idle phantoms on the middle pad (D-044, D-048)
+    si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);  // LEVEL_2 + post-boot recal (D-079, D-081)
 
     // xTaskCreateWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, MALLOC_CAP_SPIRAM);
     xTaskCreatePinnedToCoreWithCaps(_head_touch_update_task, "headtouch", 1024 * 6, si12t, 2, NULL, 1,

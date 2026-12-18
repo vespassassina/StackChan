@@ -376,7 +376,7 @@ void onPet()
     static Cooldown once(3000);
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
     {
-        stackchan::leds::playRainbow();  // rainbow LEDs on pet (D-076)
+        stackchan::leds::playRainbow(stackchan::leds::kPetRainbowMs);  // 2x rainbow LEDs on pet (D-076, D-082)
         if (!hal_bridge::is_xiaozhi_idle()) {
             notifyOrQueue("cuddling", "The user is gently petting your head right now. React briefly and warmly.");
         } else if (!quiet()) {

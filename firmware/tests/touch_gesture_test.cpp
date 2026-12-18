@@ -50,26 +50,26 @@ int main()
         g.lift(100);
         assert(g.log.empty());
     }
-    {  // a weak single-channel reading (2) that lingers is sensor drift, not a touch (it kept waking the robot)
+    {  // a weak reading (1) that lingers is hover/drift, not a touch
         Rig g;
-        for (int i = 0; i < 40; i++) g.feed(2, 0, 0);
+        for (int i = 0; i < 40; i++) g.feed(1, 0, 0);
         g.lift(100);
         assert(g.log.empty());
     }
-    {  // a short blip at full strength (noise spike) is no touch either
+    {  // a short 25 ms blip at full strength (noise spike) is no touch either
         Rig g;
-        g.feed(3, 3, 0);
-        g.feed(3, 3, 0);
+        g.feed(3, 3, 0, 25);
+        g.feed(3, 3, 0, 25);
         g.lift(200);
-        g.feed(0, 3, 2);
+        g.feed(0, 3, 0, 25);
         g.lift(200);
         assert(g.log.empty());
     }
-    {  // one pad at full strength for 300 ms is a ghost (measured up to 324 ms): no touch
+    {  // one pad at full strength for 200 ms is a short ghost: no touch
         Rig g;
-        g.hold(0, 300);
+        g.hold(0, 200);
         g.lift(200);
-        g.hold(1, 300);
+        g.hold(1, 200);
         g.lift(200);
         assert(g.log.empty());
     }
@@ -182,7 +182,16 @@ int main()
         assert(g.count(Gesture::DoubleTap) == 0);
         assert(g.count(Gesture::LongPress) == 1);
     }
-    {  // 1 drifted middle pad + 1 adjacent blip (delta 50 < 80) must NOT fire a fake swipe/pet (D-078)
+    {  // realistic fast 200 ms pet across head (left -> left+mid -> mid -> mid+right) fires SwipeForward (D-080)
+        Rig g;
+        g.feed(2, 0, 0);
+        g.feed(2, 2, 0);
+        g.feed(0, 2, 0);
+        g.feed(0, 2, 2);
+        g.lift(100);
+        assert(g.count(Gesture::SwipeForward) == 1);
+    }
+    {  // 1 drifted middle pad + 1 adjacent blip (delta 50 < 60) must NOT fire a fake swipe/pet (D-078, D-080)
         Rig g;
         g.hold(0, 400);
         g.feed(3, 3, 0);

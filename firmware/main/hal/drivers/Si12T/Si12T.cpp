@@ -94,8 +94,8 @@ esp_err_t si12t_setup(si12t_handle_t handle, si12t_type_t sens_type, si12t_sensi
 
     esp_err_t ret = ESP_OK;
 
+    ret |= si12t_set_ctrl2(handle);       // SW reset first, before enabling channels (D-081)
     ret |= si12t_enable_channel(handle);
-    ret |= si12t_set_ctrl2(handle);
     ret |= si12t_set_ctrl1(handle);
     ret |= si12t_set_sensitivity(handle, sens_type, sens_level);
     ret |= si12t_get_sensitivity(handle);

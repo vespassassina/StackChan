@@ -22,9 +22,11 @@ void setMood(Mood m)
 }
 
 static std::atomic<uint32_t> g_rainbow_at{0};  // millis()+1 when started, 0 = never
+static std::atomic<uint32_t> g_rainbow_ms{kRainbowMs};
 
-void playRainbow()
+void playRainbow(uint32_t duration_ms)
 {
+    g_rainbow_ms = duration_ms > 0 ? duration_ms : kRainbowMs;
     g_rainbow_at = GetHAL().millis() + 1;
 }
 
@@ -77,9 +79,10 @@ void tick()
         const uint32_t cu = g_cue_at.load();
         const Cue cue     = static_cast<Cue>(g_cue.load());
         const bool night  = stackchan::sensors::nightActive.load();
-        const uint32_t rb = g_rainbow_at.load();
-        if (rb != 0 && !night && now - (rb - 1) < kRainbowMs + 40) {
-            f = renderRainbow(now - (rb - 1));
+        const uint32_t rb    = g_rainbow_at.load();
+        const uint32_t rb_ms = g_rainbow_ms.load();
+        if (rb != 0 && !night && now - (rb - 1) < rb_ms + 40) {
+            f = renderRainbow(now - (rb - 1), rb_ms);
         } else if (g_alarm.load() && idleAlarmAllowed(night)) {
             f = renderAlarm(now);
         } else if (cu != 0 && idleAllows(cue, night) && now - (cu - 1) < cueDurationMs(cue)) {
@@ -96,9 +99,10 @@ void tick()
             f = renderBattery(bat, now - changed_at, now);
         }
     } else {
-        const uint32_t rb = g_rainbow_at.load();
-        if (rb != 0 && now - (rb - 1) < kRainbowMs + 40) {
-            f = renderRainbow(now - (rb - 1));
+        const uint32_t rb    = g_rainbow_at.load();
+        const uint32_t rb_ms = g_rainbow_ms.load();
+        if (rb != 0 && now - (rb - 1) < rb_ms + 40) {
+            f = renderRainbow(now - (rb - 1), rb_ms);
         } else if (g_sweep.load()) {
             f = renderSweep(now);
         } else if (g_alarm.load()) {
@@ -107,7 +111,7 @@ void tick()
                    cu != 0 && now - (cu - 1) < cueDurationMs(static_cast<Cue>(g_cue.load()))) {
             f = renderCue(static_cast<Cue>(g_cue.load()), now - (cu - 1));
         } else {
-            f = renderInteract(now);  // interaction on: blue pulse
+            f = renderInteract(s.mood, now);  // interaction on: mood-coloured smooth pulse (D-082)
         }
     }
     if (prev_valid && std::memcmp(&f, &prev, sizeof(Frame)) == 0) return;

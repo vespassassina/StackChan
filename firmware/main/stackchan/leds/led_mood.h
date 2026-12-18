@@ -10,7 +10,20 @@ constexpr int kStripCount   = 6;
 constexpr uint8_t kMaxLevel = 90;  // eyes are close to these; keep them soft
 
 enum class Phase : uint8_t { Idle, Listening, Thinking, Speaking, Count };
-enum class Mood : uint8_t { Neutral, Happy, Angry, Sad, Doubt, Sleepy, Count };
+enum class Mood : uint8_t {
+    Neutral,
+    Happy,
+    Angry,
+    Sad,
+    Doubt,
+    Sleepy,
+    Love,
+    Nerdy,
+    Cool,
+    Stressed,
+    Surprised,
+    Count
+};
 
 struct Rgb {
     uint8_t r = 0, g = 0, b = 0;
@@ -38,11 +51,14 @@ struct Battery {
 Frame renderBattery(const Battery& b, uint32_t since_change_ms, uint32_t t_ms);
 
 // Boot greeting: a rainbow that runs along both strips for kRainbowMs, then dark.
-constexpr uint32_t kRainbowMs = 1800;
-Frame renderRainbow(uint32_t t_ms);
+// Petting uses kPetRainbowMs (2x longer, D-082).
+constexpr uint32_t kRainbowMs    = 1800;
+constexpr uint32_t kPetRainbowMs = 3600;
+Frame renderRainbow(uint32_t t_ms, uint32_t duration_ms = kRainbowMs);
 
-// One-shot cues. Found: yellow x2. Error: red x2. LowBattery: quick orange x3. Touch: one white blink.
-enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle, Interact, Wave };  // Interact: blue x2 fast. Wave: white x2 fast.
+// One-shot cues. Found: yellow x2. Error: short red flashes for 4 s. LowBattery: quick orange x3.
+// Touch: one white blink. SunFlash: crisp white glint for Cool shades.
+enum class Cue : uint8_t { Found, Error, LowBattery, Touch, Cuddle, Interact, Wave, SunFlash };
 uint32_t cueDurationMs(Cue c);
 // While not interacting (Phase::Idle) only these cues may light the LEDs.
 // Error and low battery always; attention/notification (Interact) outside sleep hours.
@@ -57,8 +73,9 @@ constexpr uint32_t kSweepPeriodMs = 1400;
 Frame renderSweep(uint32_t t_ms);  // white comet running back and forth on both sides (firmware update)
 constexpr uint32_t kAlarmPeriodMs = 1200;
 Frame renderAlarm(uint32_t t_ms);
-// Interaction on: a steady blue pulse.
+// Interaction on: smooth mood-tinted pulse (defaults to calm blue for Neutral).
 Frame renderInteract(uint32_t t_ms);
+Frame renderInteract(Mood mood, uint32_t t_ms);
 // Search: yellow breathing while the robot looks for a face.
 Frame renderSearch(uint32_t t_ms);
 // Standby: a very slow, soft blue pulse when nothing else is going on.

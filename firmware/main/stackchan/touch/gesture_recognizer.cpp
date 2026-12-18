@@ -41,12 +41,28 @@ int Recognizer::update(const uint8_t intensity[3], uint32_t now_ms, Gesture out[
                 if (now_ms - _candidate_ms < need) break;
                 _candidate  = false;
                 _state      = State::Touched;
-                _start_pos  = pos;
+                _start_pos  = _candidate_pos;  // measure swipe from where the finger landed, not mid-stroke (D-080)
                 _press_ms   = _candidate_ms;
                 _long_fired = false;
                 // Decide at press time whether this touch can finish a double tap (gap measured from touch-down).
                 _second_tap = _have_tap && (_candidate_ms - _last_tap_ms) <= _cfg.double_gap_ms;
                 emit(Gesture::Press);
+                // If the finger already swept past swipe_threshold during debounce, emit Swipe immediately.
+                int delta = pos - _start_pos;
+                if (delta > _cfg.swipe_threshold || delta < -_cfg.swipe_threshold) {
+                    int dir   = delta > 0 ? 1 : -1;
+                    _state    = State::Swiping;
+                    _have_tap = false;
+                    emit(dir > 0 ? Gesture::SwipeForward : Gesture::SwipeBackward);
+                    if (_have_swipe && dir == _last_swipe_dir && (now_ms - _last_swipe_ms) <= _cfg.double_swipe_ms) {
+                        emit(dir > 0 ? Gesture::DoubleSwipeForward : Gesture::DoubleSwipeBackward);
+                        _have_swipe = false;
+                    } else {
+                        _have_swipe     = true;
+                        _last_swipe_dir = dir;
+                        _last_swipe_ms  = now_ms;
+                    }
+                }
             }
             break;
 

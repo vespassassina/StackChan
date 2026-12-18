@@ -346,6 +346,17 @@ void Hal::xiaozhi_mcp_init()
                            else if (name == "stressed") e = Emotion::Stressed;
                            else if (name == "straining" || name == "pushing_hard") e = Emotion::Straining;
                            else return std::string("{\"ok\":false,\"error\":\"unknown emotion; use neutral, happy, angry, sad, doubt, sleepy, worried, thinking, scared, cool, nerdy, inquisitive, unsatisfied, stressed, straining\"}");
+                           using stackchan::leds::Mood;
+                           Mood m = Mood::Neutral;
+                           if (name == "happy" || name == "laughing") m = Mood::Happy;
+                           else if (name == "angry") m = Mood::Angry;
+                           else if (name == "sad" || name == "unsatisfied") m = Mood::Sad;
+                           else if (name == "doubt" || name == "thinking" || name == "inquisitive") m = Mood::Doubt;
+                           else if (name == "sleepy") m = Mood::Sleepy;
+                           else if (name == "worried" || name == "scared" || name == "stressed" || name == "straining" || name == "pushing_hard") m = Mood::Stressed;
+                           else if (name == "cool") { m = Mood::Cool; stackchan::leds::playCue(stackchan::leds::Cue::SunFlash); }
+                           else if (name == "nerdy") m = Mood::Nerdy;
+                           stackchan::leds::setMood(m);
                            LvglLockGuard lock;
                            GetStackChan().avatar().setEmotion(e);
                            return std::string("{\"ok\":true}");

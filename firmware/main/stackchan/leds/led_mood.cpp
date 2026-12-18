@@ -11,12 +11,17 @@ constexpr float kPi = 3.14159265f;
 Rgb baseColor(Mood m)
 {
     switch (m) {
-        case Mood::Happy:  return {255, 170, 20};   // warm amber
-        case Mood::Angry:  return {255, 15, 0};     // red
-        case Mood::Sad:    return {20, 50, 255};    // deep blue
-        case Mood::Doubt:  return {170, 40, 255};   // purple
-        case Mood::Sleepy: return {70, 50, 200};    // dim indigo
-        default:           return {30, 190, 255};   // calm cyan
+        case Mood::Happy:     return {255, 175, 20};   // warm golden amber
+        case Mood::Angry:     return {255, 10, 0};     // crimson red
+        case Mood::Sad:       return {25, 45, 230};    // deep indigo-blue
+        case Mood::Doubt:     return {165, 38, 255};   // curious violet
+        case Mood::Sleepy:    return {65, 45, 180};    // dim twilight lavender
+        case Mood::Love:      return {255, 35, 115};   // warm pink (embarrassed / in love)
+        case Mood::Nerdy:     return {15, 255, 65};    // bright matrix green
+        case Mood::Cool:      return {0, 215, 255};    // sleek ice cyan
+        case Mood::Stressed:  return {255, 90, 0};     // tense amber-orange
+        case Mood::Surprised: return {50, 255, 215};   // electric turquoise
+        default:              return {0, 50, 255};     // calm interaction blue
     }
 }
 
@@ -113,14 +118,14 @@ bool idleAlarmAllowed(bool night)
     return !night;
 }
 
-Frame renderRainbow(uint32_t t_ms)
+Frame renderRainbow(uint32_t t_ms, uint32_t duration_ms)
 {
     Frame f;
-    if (t_ms >= kRainbowMs) return f;
+    if (duration_ms == 0 || t_ms >= duration_ms) return f;
     // Fade in and out so it starts and ends soft.
     float env = 1.0f;
     if (t_ms < 200) env = t_ms / 200.0f;
-    else if (t_ms > kRainbowMs - 400) env = (kRainbowMs - t_ms) / 400.0f;
+    else if (t_ms > duration_ms - 400) env = (duration_ms - t_ms) / 400.0f;
     for (int i = 0; i < kLedCount; i++) {
         const int pos = i % kStripCount;  // mirrored strips
         float h = std::fmod(pos / (float)kStripCount + t_ms / 900.0f, 1.0f) * 6.0f;
@@ -172,11 +177,12 @@ uint32_t cueDurationMs(Cue c)
 {
     switch (c) {
         case Cue::Found:      return 750;
-        case Cue::Error:      return 750;
+        case Cue::Error:      return 4000;  // short red flashes for 4 s (D-082)
         case Cue::LowBattery: return 720;
         case Cue::Touch:      return 200;
         case Cue::Interact:   return 600;
         case Cue::Wave:       return 600;
+        case Cue::SunFlash:   return 320;   // crisp white sun-glint for Cool shades (D-082)
         case Cue::Cuddle:     return kCuddleFadeMs * 2 + kCuddleHoldMs;
     }
     return 0;
@@ -186,11 +192,17 @@ Frame renderCue(Cue c, uint32_t t)
 {
     switch (c) {
         case Cue::Found:      return tinted(bursts(t, 250, 2), 1.0f, 0.7f, 0.0f);
-        case Cue::Error:      return tinted(bursts(t, 250, 2), 1.0f, 0.0f, 0.0f);
+        case Cue::Error:      return tinted(bursts(t, 200, 10), 1.0f, 0.0f, 0.0f);
         case Cue::LowBattery: return tinted(bursts(t, 120, 3), 1.0f, 0.4f, 0.0f);
         case Cue::Interact:   return tinted(bursts(t, 150, 2), 0.0f, 0.2f, 1.0f);
         case Cue::Wave:       return tinted(bursts(t, 150, 2), 1.0f, 1.0f, 1.0f);
         case Cue::Touch:      return tinted(0.6f * bursts(t, 200, 1), 1.0f, 1.0f, 1.0f);
+        case Cue::SunFlash: {  // fast sharp peak at 60 ms, smooth glint decay to 320 ms
+            if (t >= 320) return Frame{};
+            float w = (t < 60) ? (t / 60.0f) : (1.0f - (t - 60) / 260.0f);
+            w = w * w;  // crisp glint curve
+            return tinted(w, 1.0f, 1.0f, 1.0f);
+        }
         case Cue::Cuddle: {  // dark pink: fade in, hold, fade out
             float w = 0;
             if (t < kCuddleFadeMs) w = t / (float)kCuddleFadeMs;
@@ -226,12 +238,26 @@ Frame renderAlarm(uint32_t t_ms)
     return tinted(bursts(t_ms % kAlarmPeriodMs, 200, 2), 1.0f, 1.0f, 1.0f);
 }
 
+Frame renderInteract(Mood mood, uint32_t t_ms)
+{
+    uint32_t period = 4000;  // 15 slow breaths/min default
+    switch (mood) {
+        case Mood::Angry:     period = 1800; break;
+        case Mood::Stressed:  period = 1600; break;
+        case Mood::Surprised: period = 2200; break;
+        case Mood::Sad:       period = 5000; break;
+        case Mood::Sleepy:    period = 5500; break;
+        default:              period = 4000; break;
+    }
+    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % period) / (float)period);
+    const float s = w * w * (3.0f - 2.0f * w);  // smoothstep easing
+    const Rgb c   = baseColor(mood);
+    return tinted(0.10f + 0.90f * s, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f);
+}
+
 Frame renderInteract(uint32_t t_ms)
 {
-    // 15 slow breaths per minute (4000 ms period), gamma-curved for silky low-level fades.
-    const float w = 0.5f - 0.5f * std::cos(2.0f * kPi * (t_ms % 4000) / 4000.0f);
-    const float s = w * w * (3.0f - 2.0f * w);  // smoothstep easing
-    return tinted(0.10f + 0.90f * s, 0.0f, 0.2f, 1.0f);
+    return renderInteract(Mood::Neutral, t_ms);
 }
 
 Frame renderSearch(uint32_t t_ms)

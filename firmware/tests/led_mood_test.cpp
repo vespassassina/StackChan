@@ -182,7 +182,7 @@ int main()
     {
         auto peak = [](const Frame& f) { Rgb best{}; int m = -1; for (auto& x : f.led) { int v = x.r + x.g + x.b; if (v > m) { m = v; best = x; } } return best; };
         auto bright = [&](Cue c, uint32_t t) { Rgb x = peak(renderCue(c, t)); return x.r + x.g + x.b; };
-        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch, Cue::Cuddle, Cue::Interact, Cue::Wave}) {
+        for (Cue c : {Cue::Found, Cue::Error, Cue::LowBattery, Cue::Touch, Cue::Cuddle, Cue::Interact, Cue::Wave, Cue::SunFlash}) {
             assert(cueDurationMs(c) > 0);
             assert(bright(c, cueDurationMs(c) + 5) == 0);          // ends dark
             bool any = false;
@@ -233,6 +233,27 @@ int main()
         }
         assert(on && off);
         assert(peak(renderAlarm(100)).r == peak(renderAlarm(100 + kAlarmPeriodMs)).r);
+
+        // D-082: 2x pet rainbow (3600 ms), 4 s red error flashes, white SunFlash, emotion-coloured interact pulses.
+        assert(kPetRainbowMs == kRainbowMs * 2);
+        assert(total(renderRainbow(kRainbowMs + 200, kPetRainbowMs)) > 0);
+        assert(total(renderRainbow(kPetRainbowMs + 10, kPetRainbowMs)) == 0);
+        assert(cueDurationMs(Cue::Error) == 4000);
+        assert(peak(renderCue(Cue::Error, 3700)).r > 20 && peak(renderCue(Cue::Error, 3700)).g == 0);
+        Rgb sf = peak(renderCue(Cue::SunFlash, 60));
+        assert(sf.r > 40 && sf.r == sf.g && sf.g == sf.b);
+        assert(total(renderCue(Cue::SunFlash, 330)) == 0);
+        // Emotion interaction pulses: Angry=red, Love=pink, Nerdy=green, Cool=cyan, Stressed=orange.
+        Rgb ang = peak(renderInteract(Mood::Angry, 900));
+        assert(ang.r > 40 && ang.r > ang.g * 4 && ang.r > ang.b * 4);
+        Rgb lov = peak(renderInteract(Mood::Love, 2000));
+        assert(lov.r > 40 && lov.b > lov.g && lov.r > lov.b);
+        Rgb nrd = peak(renderInteract(Mood::Nerdy, 2000));
+        assert(nrd.g > 40 && nrd.g > nrd.r * 3 && nrd.g > nrd.b * 2);
+        Rgb col = peak(renderInteract(Mood::Cool, 2000));
+        assert(col.b > 40 && col.g > 40 && col.r == 0);
+        Rgb str = peak(renderInteract(Mood::Stressed, 800));
+        assert(str.r > 40 && str.g > 10 && str.b == 0);
     }
 
     std::puts("led_mood_test ok");

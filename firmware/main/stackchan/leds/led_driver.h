@@ -6,7 +6,7 @@ namespace stackchan::leds {
 
 void setPhase(Phase p);
 void setMood(Mood m);
-void playRainbow();  // boot greeting, overrides everything for kRainbowMs
+void playRainbow(uint32_t duration_ms = kRainbowMs);  // rainbow sweep (boot 1.8 s, pet 3.6 s)
 void playCue(Cue c);          // one-shot: found, error, low battery, touch
 void flashFound();            // face found: yellow double flash
 void setSweep(bool on);       // firmware update: white comet both sides
