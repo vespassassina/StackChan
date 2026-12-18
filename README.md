@@ -14,7 +14,7 @@ server.
 > force-turn the servos by hand.
 
 ## Prebuilt image
-`bin/stackchan-v0.4.5-full.bin` is the whole flash image (bootloader,
+`bin/stackchan-v0.4.6-full.bin` is the whole flash image (bootloader,
 partitions, app, assets). Flash it at 0x0; see [bin/README.md](bin/README.md).
 
 ## What you get
@@ -115,6 +115,9 @@ kept short to save the agent's context.
   with no reboot.
 - A listen with no talking ends after 2 minutes, back to standby (v0.4.5).
 - No shutter sound when taking a photo (v0.4.5).
+- Colour follower locks at range and moves smoothly (v0.4.6).
+- Optional idle snapshot, off by default (v0.4.6).
+- Idle face resets to neutral after 3 s; a hand near the face shows a happy face, not an angry one (v0.4.6).
 - Setup never auto dims the screen while you are in it.
 
 ### Removed
