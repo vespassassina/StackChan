@@ -1680,10 +1680,10 @@ index cfa0dd2f..c0f44559 100644
  };
  
 diff --git a/main/protocols/websocket_protocol.cc b/main/protocols/websocket_protocol.cc
-index e0e3df9d..1926a28d 100644
+index e0e3df9d..bbc4df8d 100644
 --- a/main/protocols/websocket_protocol.cc
 +++ b/main/protocols/websocket_protocol.cc
-@@ -84,6 +84,15 @@ bool WebsocketProtocol::OpenAudioChannel() {
+@@ -84,6 +84,16 @@ bool WebsocketProtocol::OpenAudioChannel() {
      if (version != 0) {
          version_ = version;
      }
@@ -1693,7 +1693,8 @@ index e0e3df9d..1926a28d 100644
 +        std::string ovr_url = ovr.GetString("url");
 +        if (!ovr_url.empty()) {
 +            url = ovr_url;
-+            token = ovr.GetString("token");
++            std::string ovr_tok = ovr.GetString("token");
++            if (!ovr_tok.empty()) token = ovr_tok;
 +        }
 +    }
  

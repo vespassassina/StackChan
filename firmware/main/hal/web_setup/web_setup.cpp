@@ -111,9 +111,8 @@ std::string reason(esp_http_client_handle_t c, esp_err_t e)
 }
 
 // POST the xiaozhi OTA endpoint the way the robot does at boot. Pass: 200 and a "websocket" object.
-std::string testBrain(const std::string& host, int otaPort, const std::string& path)
+std::string testOtaUrl(const std::string& url)
 {
-    std::string url = "http://" + host + ":" + std::to_string(otaPort) + path;
     esp_http_client_config_t cfg = {};
     cfg.url        = url.c_str();
     cfg.method     = HTTP_METHOD_POST;
@@ -234,6 +233,9 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddStringToObject(o, "ip", currentIp().c_str());
     cJSON* b = cJSON_AddObjectToObject(o, "brain");
     auto p = agentchan_link::saved();
+    std::string activeOta = Settings("wifi", false).GetString("ota_url");
+    if (activeOta.empty()) activeOta = CONFIG_OTA_URL;
+    cJSON_AddStringToObject(b, "ota_url", activeOta.c_str());
     cJSON_AddStringToObject(b, "host", p ? p->host.c_str() : "");
     cJSON_AddNumberToObject(b, "port", p ? p->port : sp::kDefaultBrainPort);
     cJSON_AddNumberToObject(b, "ota_port", p ? p->otaPort : sp::kSpeechOtaPort);
@@ -241,10 +243,11 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddBoolToObject(b, "token_set", p && !p->token.empty());
     cJSON* v = cJSON_AddObjectToObject(o, "voice");
     Settings ovr("voice_ovr", false);
-    std::string url = ovr.GetString("url");
-    if (url.empty()) url = Settings("websocket", false).GetString("url");
+    std::string ovrUrl = ovr.GetString("url");
+    std::string url = ovrUrl.empty() ? Settings("websocket", false).GetString("url") : ovrUrl;
     cJSON_AddStringToObject(v, "url", url.c_str());
-    cJSON_AddBoolToObject(v, "token_set", !ovr.GetString("token").empty());
+    cJSON_AddBoolToObject(v, "override", !ovrUrl.empty());
+    cJSON_AddBoolToObject(v, "token_set", !ovr.GetString("token").empty() || !Settings("websocket", false).GetString("token").empty());
     cJSON_AddItemToObject(o, "api", apiObject());
     cJSON* sc = cJSON_AddObjectToObject(o, "screen");
     cJSON_AddNumberToObject(sc, "brightness", GetHAL().getBackLightBrightness());
@@ -327,16 +330,45 @@ esp_err_t postHandler(httpd_req_t* req)
     if (!j) return err(req, "400 Bad Request", "bad request body");
 
     if (path == "/api/brain/test" || path == "/api/brain/save") {
-        std::string host, opath;
-        int port, ota;
-        std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
-        if (!why.empty()) return err(req, "200 OK", why);
+        std::string otaUrl = getStr(j.get(), "ota_url");
+        std::string host   = getStr(j.get(), "host");
+        std::string tok    = getStr(j.get(), "token");
+        int port           = getInt(j.get(), "port");
+        int ota            = getInt(j.get(), "ota_port");
+        std::string opath  = sp::normalizePath(getStr(j.get(), "ota_path"));
+        if (otaUrl.empty() && !host.empty()) {
+            std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
+            if (!why.empty()) return err(req, "200 OK", why);
+            otaUrl = "http://" + host + ":" + std::to_string(ota) + opath;
+        }
+        if (!otaUrl.empty() && !ws::otaUrlOk(otaUrl))
+            return err(req, "200 OK", "OTA URL: http:// or https://, no spaces");
         if (path.back() == 't') {  // test
-            why = testBrain(host, ota, opath);
+            if (otaUrl.empty()) return err(req, "200 OK", "OTA URL is empty");
+            std::string why = testOtaUrl(otaUrl);
             return why.empty() ? okReply(req) : err(req, "200 OK", why);
         }
-        if (!agentchan_link::saveManual(host, port, ota, opath, getStr(j.get(), "token")))
-            return err(req, "200 OK", "not saved: a token is needed the first time");
+        // Save direct OTA URL (D-084); empty resets to firmware default CONFIG_OTA_URL.
+        {
+            Settings wifi("wifi", true);
+            if (otaUrl.empty()) wifi.EraseKey("ota_url");
+            else wifi.SetString("ota_url", otaUrl);
+        }
+        if (!tok.empty()) {
+            if (!ws::voiceTokenOk(tok)) return err(req, "200 OK", "token: no spaces, at most 128");
+            Settings wsSet("websocket", true);
+            wsSet.SetString("token", tok);
+        }
+        if (!host.empty()) {
+            std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
+            if (!why.empty()) return err(req, "200 OK", why);
+            agentchan_link::saveManual(host, port, ota, opath, tok);
+            // Re-apply explicit ota_url in case it differs from http://host:ota/path (e.g. https://).
+            if (!otaUrl.empty()) {
+                Settings wifi("wifi", true);
+                wifi.SetString("ota_url", otaUrl);
+            }
+        }
         return okReply(req);
     }
     if (path == "/api/voice/test" || path == "/api/voice/save") {

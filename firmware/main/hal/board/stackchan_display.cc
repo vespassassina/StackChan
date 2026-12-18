@@ -5,6 +5,7 @@
  */
 #include "stackchan_display.h"
 #include <stackchan/leds/led_driver.h>
+#include <stackchan/cards/themes.h>
 #include <esp_log.h>
 #include <esp_err.h>
 #include <esp_lvgl_port.h>
@@ -254,6 +255,9 @@ void StackChanAvatarDisplay::SetupUI()
 
     auto avatar = std::make_unique<DefaultAvatar>();
     avatar->init(lv_screen_active());
+    if (const auto* th = stackchan::cards::themeByName(hal_bridge::avatar_theme().c_str())) {
+        avatar->setPalette(th->primary, th->secondary);
+    }
     avatar->getPanel()->onClick().connect([]() {
         static uint32_t last_toggle_tick = 0;
         const uint32_t now               = GetHAL().millis();
@@ -489,6 +493,34 @@ void hal_bridge::set_subtitles(bool on)
         auto& sc = GetStackChan();
         if (sc.hasAvatar()) sc.avatar().clearSpeech();
     }
+}
+
+std::string hal_bridge::avatar_theme()
+{
+    Settings s("display", false);
+    std::string t = s.GetString("theme", "default");
+    return t.empty() ? "default" : t;
+}
+
+bool hal_bridge::set_avatar_theme(const char* name)
+{
+    if (!name || !*name) return false;
+    std::string target = name;
+    if (strcasecmp(name, "next") == 0) {
+        target = stackchan::cards::nextThemeName(avatar_theme().c_str());
+    }
+    const auto* th = stackchan::cards::themeByName(target.c_str());
+    if (!th) return false;
+    {
+        Settings s("display", true);
+        s.SetString("theme", th->name);
+    }
+    auto& sc = GetStackChan();
+    if (sc.hasAvatar()) {
+        LvglLockGuard lock;
+        sc.avatar().setPalette(th->primary, th->secondary);
+    }
+    return true;
 }
 
 void StackChanAvatarDisplay::SetChatMessage(const char* role, const char* content)

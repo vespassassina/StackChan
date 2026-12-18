@@ -479,8 +479,8 @@ static void organicIdleTick()
     if (pr == ProxReaction::InspectStart) {
         lastInterestingMs.store(nowMs, std::memory_order_relaxed);
         if (!av.isModifyLocked()) {
-            av.leftEye().setPosition({18, 6});
-            av.rightEye().setPosition({-18, 6});
+            av.leftEye().setPosition({28, 8});
+            av.rightEye().setPosition({-28, 8});
             av.setEmotion(stackchan::avatar::Emotion::Inquisitive);
         }
     } else if (pr == ProxReaction::InspectEnd) {
@@ -491,7 +491,9 @@ static void organicIdleTick()
         }
     } else if (pr == ProxReaction::Recoil) {
         lastInterestingMs.store(nowMs, std::memory_order_relaxed);
-        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 40), 350);
+        stackchan::tracking::holdOff(1200);
+        mo.moveWithSpeed(mo.getCurrentYawAngle(), std::min(870, mo.getCurrentPitchAngle() + 90), 450);
+        sc.addModifier(std::make_unique<TimedEmotionModifier>(stackchan::avatar::Emotion::Scared, 700));
         sc.addModifier(std::make_unique<WinkModifier>(true, 180));
         sc.addModifier(std::make_unique<WinkModifier>(false, 180));
     }

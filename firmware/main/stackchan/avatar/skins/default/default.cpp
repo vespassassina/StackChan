@@ -26,6 +26,21 @@ void DefaultAvatar::init(lv_obj_t* parent, const lv_font_t* font)
         std::make_unique<DefaultSpeechBubble>(_pannel->get(), primaryColor, secondaryColor, font);
 }
 
+void DefaultAvatar::setPalette(uint32_t primaryHex, uint32_t secondaryHex)
+{
+    primaryColor   = lv_color_hex(primaryHex);
+    secondaryColor = lv_color_hex(secondaryHex);
+    if (_pannel) _pannel->setBgColor(secondaryColor);
+    if (_key_elements.leftEye)
+        static_cast<DefaultEyes*>(_key_elements.leftEye.get())->setColors(primaryColor, secondaryColor);
+    if (_key_elements.rightEye)
+        static_cast<DefaultEyes*>(_key_elements.rightEye.get())->setColors(primaryColor, secondaryColor);
+    if (_key_elements.mouth)
+        static_cast<DefaultMouth*>(_key_elements.mouth.get())->setColors(primaryColor, secondaryColor);
+    if (_key_elements.speechBubble)
+        static_cast<DefaultSpeechBubble*>(_key_elements.speechBubble.get())->setColors(primaryColor, secondaryColor);
+}
+
 Container* DefaultAvatar::getPanel() const
 {
     if (_pannel) {

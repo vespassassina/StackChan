@@ -146,6 +146,9 @@ static void task(void*)
         int bestYaw = 0, bestPitch = 0;
 
         int sleepMs = kMinRestMs;
+        int64_t nextCnnAt = 0;
+        bool lastSeen = false, lastCoast = false;
+        float lastEx = 0, lastEy = 0;
         while (g_run) {
             for (int left = sleepMs; left > 0 && g_run; left -= 100)
                 vTaskDelay(pdMS_TO_TICKS(std::min(left, 100)));
@@ -161,8 +164,11 @@ static void task(void*)
             if (!camera) continue;
 
             if (!tuned) { tuneGc0308(); tuned = true; }
-            bool seen = false;
-            float ex = 0, ey = 0;
+            bool seen = lastSeen;
+            bool coast = lastCoast;
+            float ex = lastEx, ey = lastEy;
+            const bool runCnn = (frameStart >= nextCnnAt) || searching;
+            uint8_t rawGrid[kGridN];
             {
                 auto lock = camera->TryLockFrame();
                 if (!lock.owns_lock() || !camera->StreamCaptures()) continue;
@@ -177,6 +183,7 @@ static void task(void*)
                 }
                 downscaleToRgb888(camera->GetFrameData(), camera->GetFrameWidth(), camera->GetFrameHeight(), fmt,
                                   buf, kW, kH);
+                sampleLumaGrid(buf, kW, kH, rawGrid);  // always sample raw luma before stretchContrast (D-084)
                 static int sn = 0;
                 ++sn;
                 if (kDumpFrames && (sn == 15 || sn == 60)) {
@@ -188,45 +195,49 @@ static void task(void*)
                     }
                     printf("FRMEND\n");
                 }
-                stretchContrast(buf, kW, kH);
+                if (runCnn) stretchContrast(buf, kW, kH);
             }
-            dl::image::img_t img;
-            img.data     = buf;
-            img.width    = kW;
-            img.height   = kH;
-            img.pix_type = dl::image::DL_IMAGE_PIX_TYPE_RGB888;
-            auto& res    = detector.run(img);
             Detection det;
-            if (!res.empty()) {
-                // Scores saturate near 1.0, so rank by box area (nearest person) among confident faces.
-                auto area = [](const auto& r) {
-                    return r.box.size() >= 4 ? (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) : 0;
-                };
-                auto best = std::max_element(res.begin(), res.end(), [&](const auto& a, const auto& b) {
-                    const bool ca = a.score >= kMinScorePartial, cb = b.score >= kMinScorePartial;
-                    if (ca != cb) return !ca;
-                    return area(a) < area(b);
-                });
-                if (best->box.size() >= 4) {
-                    const int l = best->box[0], t = best->box[1], r = best->box[2], b = best->box[3];
-                    auto o   = boxOffsetPartial(l, t, r, b, kW, kH);
-                    det      = {true, o.x, o.y, (float)(r - l) / kW, best->score, boxTouchesEdge(l, t, r, b, kW, kH)};
+            if (runCnn) {
+                seen = false; ex = 0; ey = 0;
+                dl::image::img_t img;
+                img.data     = buf;
+                img.width    = kW;
+                img.height   = kH;
+                img.pix_type = dl::image::DL_IMAGE_PIX_TYPE_RGB888;
+                auto& res    = detector.run(img);
+                if (!res.empty()) {
+                    // Scores saturate near 1.0, so rank by box area (nearest person) among confident faces.
+                    auto area = [](const auto& r) {
+                        return r.box.size() >= 4 ? (r.box[2] - r.box[0]) * (r.box[3] - r.box[1]) : 0;
+                    };
+                    auto best = std::max_element(res.begin(), res.end(), [&](const auto& a, const auto& b) {
+                        const bool ca = a.score >= kMinScorePartial, cb = b.score >= kMinScorePartial;
+                        if (ca != cb) return !ca;
+                        return area(a) < area(b);
+                    });
+                    if (best->box.size() >= 4) {
+                        const int l = best->box[0], t = best->box[1], r = best->box[2], b = best->box[3];
+                        auto o   = boxOffsetPartial(l, t, r, b, kW, kH);
+                        det      = {true, o.x, o.y, (float)(r - l) / kW, best->score, boxTouchesEdge(l, t, r, b, kW, kH)};
+                    }
                 }
+                const Filtered fl = filter.update(det);
+                if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
+                // Face left toward an edge: keep turning that way for a few frames.
+                coast = fl.coast;
+                if (coast) { ex = fl.x; ey = fl.y; }
+                lastSeen = seen; lastCoast = coast; lastEx = ex; lastEy = ey;
+                static int n = 0;
+                if (++n % 30 == 0)
+                    ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
+                             camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
+                             res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey, (int)filter.locked());
+                if (n % 30 == 0)
+                    for (auto& r : res)
+                        if (r.box.size() >= 4)
+                            ESP_LOGI(TAG, "  face box=%d,%d,%d,%d score=%.2f", r.box[0], r.box[1], r.box[2], r.box[3], r.score);
             }
-            const Filtered fl = filter.update(det);
-            if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
-            // Face left toward an edge: keep turning that way for a few frames.
-            const bool coast = fl.coast;
-            if (coast) { ex = fl.x; ey = fl.y; }
-            static int n = 0;
-            if (++n % 30 == 0)
-                ESP_LOGI(TAG, "frame %dx%d fmt 0x%x faces=%d best=%.2f off=%.2f,%.2f locked=%d", camera->GetFrameWidth(),
-                         camera->GetFrameHeight(), camera->GetFrameFormat(), (int)res.size(),
-                         res.empty() ? 0.f : std::max_element(res.begin(), res.end(), [](const auto& a, const auto& b) { return a.score < b.score; })->score, ex, ey, (int)filter.locked());
-            if (n % 30 == 0)
-                for (auto& r : res)
-                    if (r.box.size() >= 4)
-                        ESP_LOGI(TAG, "  face box=%d,%d,%d,%d score=%.2f", r.box[0], r.box[1], r.box[2], r.box[3], r.score);
             const int64_t now = esp_timer_get_time();
             const int dt      = (int)((now - last) / 1000);
             last              = now;
@@ -264,8 +275,9 @@ static void task(void*)
             auto& mCur             = GetStackChan().motion();
             const int curYaw       = mCur.getCurrentYawAngle();
             const int curPitch     = mCur.getCurrentPitchAngle();
-            const bool canTrack    = !searching && now >= g_holdUntil.load() && !stackchan::sensors::proxNear.load();
-            const auto mot         = canTrack ? motionGrid.updateRgb(buf, kW, kH, curYaw, curPitch, now, seen, ex, ey)
+            const bool canTrack    = !searching && now >= g_holdUntil.load();  // allow MotionGrid even when proxNear so hand-following works (D-083)
+            const auto mot         = canTrack ? motionGrid.updateGrid(rawGrid, curYaw, curPitch, now, seen, ex, ey,
+                                                                      stackchan::sensors::proxNear.load())
                                               : MotionResult{};
             const bool motControl  = mot.active || mot.steal;
             if (seen || mot.active) {
@@ -310,13 +322,18 @@ static void task(void*)
                     }
                 }
             } else if (mot.active) {
-                auto mout = motionTracker.update(mot.x, mot.y, true, dt);
-                int yaw   = std::clamp(curYaw + (int)mout.yawDelta, kYawMin, kYawMax);
-                int pitch = std::clamp(curPitch + (int)mout.pitchDelta, kPitchMin, kPitchMax);
-                stackchan::sensors::leadEyeX.store(std::clamp((yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
-                stackchan::sensors::leadEyeY.store(std::clamp((curPitch - pitch) / 10, -16, 16), std::memory_order_relaxed);
-                mCur.moveWithSpeed(yaw, pitch, kSpeed);
-                motionGrid.notifyMoved();
+                // Direct proportional turn toward motion centroid so hand-following tracks smoothly (D-084).
+                const int dy = std::clamp((int)(mot.x * 260.0f), -250, 250);
+                const int dp = std::clamp((int)(-mot.y * 160.0f), -140, 140);
+                if (std::abs(dy) >= 25 || std::abs(dp) >= 20) {
+                    int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
+                    int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
+                    stackchan::sensors::leadEyeX.store(std::clamp(dy / 10, -24, 24), std::memory_order_relaxed);
+                    stackchan::sensors::leadEyeY.store(std::clamp(-dp / 10, -16, 16), std::memory_order_relaxed);
+                    mCur.moveWithSpeed(yaw, pitch, 450);
+                    motionGrid.notifyMoved();
+                    ESP_LOGI(TAG, "mot follow cells=%d off=%.2f,%.2f -> yaw=%d pitch=%d", mot.cells, mot.x, mot.y, yaw, pitch);
+                }
             } else if (mot.returnToFace && memory.count() > 0) {
                 const auto p = memory.slot(0);
                 stackchan::sensors::leadEyeX.store(std::clamp((p.yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
@@ -363,9 +380,14 @@ static void task(void*)
                 }
             }
             const int activeTenths = g_hzTenths.load();
-            const int idleTenths   = std::min(5, std::max(2, activeTenths / 2));  // slower in idle with no face (e.g. 0.5 Hz at 1.0 Hz)
+            const int idleTenths   = std::min(5, std::max(2, activeTenths / 2));  // slower CNN in idle with no face (e.g. 0.5 Hz at 1.0 Hz)
             const int effTenths    = (interacting || seen || coast || searching || motControl || revisit.dwelling) ? activeTenths : idleTenths;
-            const int targetMs     = 10000 / effTenths;
+            const int cnnPeriodMs  = 10000 / effTenths;
+            if (runCnn) nextCnnAt = frameStart + (int64_t)cnnPeriodMs * 1000LL;
+            // Run cheap 16x12 MotionGrid luma diff at ~6.5 Hz (150 ms) while actively chasing motion,
+            // and ~3 Hz (330 ms) otherwise, with zero extra CNN cost (D-083, D-084).
+            const int lumaPeriodMs = (motControl || stackchan::sensors::proxNear.load()) ? 150 : 330;
+            const int targetMs     = std::min(cnnPeriodMs, lumaPeriodMs);
             const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
             sleepMs                = std::max(kMinRestMs, targetMs - spentMs);
         }

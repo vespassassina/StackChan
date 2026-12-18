@@ -67,6 +67,8 @@ public:
         });
     }
 
+    virtual void setPalette(uint32_t primaryHex, uint32_t secondaryHex) {}
+
     Emotion getEmotion() const
     {
         return _emotion;

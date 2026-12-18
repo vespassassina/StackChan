@@ -12,18 +12,18 @@ int main()
     // --- ProxCuriosity ---
     {
         ProxCuriosity p;
-        // Brief wave (< 500 ms) does not start inspect
+        // Brief wave (< 300 ms) does not start inspect
         assert(p.step(100, true, true, 120) == ProxReaction::None);
-        assert(p.step(400, true, true, 120) == ProxReaction::None);
-        assert(p.step(450, true, false, 10) == ProxReaction::None);
-        // Sustained near (>= 500 ms) starts inspect
+        assert(p.step(300, true, true, 120) == ProxReaction::None);
+        assert(p.step(350, true, false, 10) == ProxReaction::None);
+        // Sustained near (>= 300 ms) starts inspect
         assert(p.step(1000, true, true, 120) == ProxReaction::None);
-        assert(p.step(1500, true, true, 120) == ProxReaction::InspectStart);
+        assert(p.step(1300, true, true, 120) == ProxReaction::InspectStart);
         assert(p.inspecting());
-        // Too-close spike triggers recoil with 5 s cooldown
-        assert(p.step(2000, true, true, 1500) == ProxReaction::Recoil);
-        assert(p.step(3000, true, true, 1500) == ProxReaction::None);
-        assert(p.step(7100, true, true, 1500) == ProxReaction::Recoil);
+        // Too-close spike (>= 350 raw) triggers recoil with 4 s cooldown
+        assert(p.step(2000, true, true, 400) == ProxReaction::Recoil);
+        assert(p.step(3000, true, true, 400) == ProxReaction::None);
+        assert(p.step(6100, true, true, 400) == ProxReaction::Recoil);
         // Far for 400 ms ends inspect
         assert(p.step(8000, true, false, 10) == ProxReaction::None);
         assert(p.step(8400, true, false, 10) == ProxReaction::InspectEnd);

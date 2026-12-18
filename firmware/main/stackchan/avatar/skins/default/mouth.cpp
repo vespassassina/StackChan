@@ -30,6 +30,12 @@ DefaultMouth::DefaultMouth(lv_obj_t* parent, lv_color_t primaryColor, lv_color_t
     setRotation(0);
 }
 
+void DefaultMouth::setColors(lv_color_t primaryColor, lv_color_t secondaryColor)
+{
+    (void)secondaryColor;
+    if (_mouth) _mouth->setBgColor(primaryColor);
+}
+
 DefaultMouth::~DefaultMouth()
 {
     _mouth.reset();

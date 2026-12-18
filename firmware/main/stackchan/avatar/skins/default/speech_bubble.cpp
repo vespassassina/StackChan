@@ -62,6 +62,13 @@ DefaultSpeechBubble::DefaultSpeechBubble(lv_obj_t* parent, lv_color_t primaryCol
     clearSpeech();
 }
 
+void DefaultSpeechBubble::setColors(lv_color_t primaryColor, lv_color_t secondaryColor)
+{
+    if (_arrow) _arrow->setImageRecolor(primaryColor);
+    if (_bubble) _bubble->setBgColor(primaryColor);
+    if (_text) _text->setTextColor(secondaryColor);
+}
+
 DefaultSpeechBubble::~DefaultSpeechBubble()
 {
     _text.reset();

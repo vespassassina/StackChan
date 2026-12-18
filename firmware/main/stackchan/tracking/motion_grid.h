@@ -11,12 +11,12 @@ namespace stackchan::tracking {
 constexpr int     kGridW             = 16;
 constexpr int     kGridH             = 12;
 constexpr int     kGridN             = kGridW * kGridH;
-constexpr int     kCellDiff          = 18;   // per-cell green-channel delta (0..255)
-constexpr int     kMinCellsIdle      = 4;    // min active cells when no face is locked
+constexpr int     kCellDiff          = 14;   // per-cell green-channel delta (0..255) (D-084)
+constexpr int     kMinCellsIdle      = 3;    // min active cells when no face is locked (D-084)
 constexpr int     kMinCellsSteal     = 6;    // higher bar to steal focus from a locked face
-constexpr int     kMaxCells          = 110;  // above this = global light/exposure jump, ignore
+constexpr int     kMaxCells          = 150;  // above this = global light/exposure jump, ignore (allows close hand, D-084)
 constexpr int     kServoStillUnits   = 15;   // 1.5 deg: head must be still between frames to diff
-constexpr float   kFaceMaskRadius    = 0.35f;
+constexpr float   kFaceMaskRadius    = 0.20f;  // mask subtle face/mouth jitter only, not a hand in front (D-084)
 constexpr int64_t kMotionHoldUs      = 2500000LL;  // 2.5 s after motion stops -> return to face
 constexpr int64_t kMotionMaxChaseUs  = 8000000LL;  // 8 s max continuous chase (anti-fan/TV)
 constexpr int64_t kMotionCooldownUs  = 10000000LL; // 10 s cooldown after hitting max chase
@@ -49,7 +49,7 @@ public:
     void notifyMoved() { _skipNext = true; }
 
     MotionResult updateGrid(const uint8_t grid[kGridN], int curYaw, int curPitch, int64_t nowUs,
-                            bool faceLocked, float faceX, float faceY)
+                            bool faceLocked, float faceX, float faceY, bool bypassMask = false)
     {
         MotionResult r;
         const bool headMoved = !_hasPrev || _skipNext ||
@@ -78,7 +78,7 @@ public:
                 if (d <= kCellDiff) continue;
                 totalCells++;
                 const float nx = ((gx + 0.5f) / kGridW) * 2.0f - 1.0f;
-                if (faceLocked && !_stealing && std::hypot(nx - faceX, ny - faceY) < kFaceMaskRadius) continue;
+                if (faceLocked && !_stealing && !bypassMask && std::hypot(nx - faceX, ny - faceY) < kFaceMaskRadius) continue;
                 maskedCells++;
                 sumX += nx;
                 sumY += ny;

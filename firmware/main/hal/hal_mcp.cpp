@@ -65,7 +65,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.get_head_angles tool");
     mcp_server.AddTool("self.robot.get_head_angles",
-                       "Returns current yaw/pitch in degrees. Neutral position is {yaw:0, pitch:0}.",
+                       "Current head yaw/pitch in degrees (0,0 = neutral).",
                        std::vector<Property>{}, [this](const PropertyList& properties) -> ReturnValue {
                            LvglLockGuard lock;  // StackChan motion update is under the lvgl lock
 
@@ -80,8 +80,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.set_head_angles tool");
     mcp_server.AddTool("self.robot.set_head_angles",
-                       "Move the head. yaw -128..128 (-128 = your left), pitch 0..90 (90 = up), speed 100..1000 (150 natural). "
-                       "Stay within 45 degrees unless asked to look far away.",
+                       "Move head: yaw -128..128 (-left), pitch 0..90 (+up), speed 100..1000 (150 default).",
                        PropertyList({Property("yaw", kPropertyTypeInteger, -9999, -9999, 128),
                                      Property("pitch", kPropertyTypeInteger, -9999, -9999, 90),
                                      Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
@@ -108,10 +107,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.move_head tool");
     mcp_server.AddTool("self.robot.move_head",
-                       "Turn the head one step. direction: left, right, up, down or center (left/right are the robot's "
-                       "own left/right as seen by you facing it, up/down tilt). amount: degrees, default 30. "
-                       "Use it to look around, look at something or follow a request like 'look left'. "
-                       "The face tracker pauses for 8 s so it does not pull the head back.",
+                       "Step head in direction (left, right, up, down, center) by amount deg (5..90, default 30).",
                        PropertyList({Property("direction", kPropertyTypeString, std::string("center")),
                                      Property("amount", kPropertyTypeInteger, 30, 5, 90)}),
                        [this](const PropertyList& properties) -> ReturnValue {
@@ -138,8 +134,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.play_gesture tool");
     mcp_server.AddTool("self.robot.play_gesture",
-                       "Play a short head gesture. Values: nod (yes), shake (no), think (look up and away while "
-                       "thinking), surprise, meh (so-so, maybe). Use nod/shake to answer yes/no questions. The head returns to its rest pose afterwards.",
+                       "Play head gesture: nod, shake, think, surprise, meh.",
                        PropertyList({Property("gesture", kPropertyTypeString, std::string("nod"))}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            auto name = properties["gesture"].value<std::string>();
@@ -160,7 +155,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.track_face tool");
     mcp_server.AddTool("self.robot.track_face",
-                       "Make the head follow a face seen by the camera. action: start or stop.",
+                       "Face tracking: action = start or stop.",
                        PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
                        [](const PropertyList& properties) -> ReturnValue {
                            auto a = properties["action"].value<std::string>();
@@ -168,7 +163,7 @@ void Hal::xiaozhi_mcp_init()
                        });
 
     mcp_server.AddTool("self.robot.set_subtitles",
-                       "Show or hide the spoken-text caption under the robot. on: true shows, false hides. Saved.",
+                       "Show/hide on-screen speech captions (saved).",
                        PropertyList({Property("on", kPropertyTypeBoolean, false)}),
                        [](const PropertyList& properties) -> ReturnValue {
                            hal_bridge::set_subtitles(properties["on"].value<bool>());
@@ -178,9 +173,7 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.set_standby_behavior tool");
     mcp_server.AddTool(
         "self.robot.set_standby_behavior",
-        "How the robot 'looks alive' when idle. Only the arguments you pass change; returns the settings as JSON. "
-        "enabled: \"true\" or \"false\" (still); omit to keep. pace 0.25..4 (1 normal). "
-        "Weights 0..100, 0 = off: look, drift, glance, home, look_around, gestures, faces.",
+        "Idle motion settings (omit to keep): enabled true/false, pace 0.25..4, weights 0..100 (look, drift, glance, home, look_around, gestures, faces).",
         PropertyList({Property("enabled", kPropertyTypeString, std::string("")), Property("pace", kPropertyTypeString, std::string("")),
                       Property("look", kPropertyTypeInteger, -1, -1, 100),
                       Property("drift", kPropertyTypeInteger, -1, -1, 100),
@@ -215,16 +208,12 @@ void Hal::xiaozhi_mcp_init()
 
     // Settings that are on/off or a time. Same ones the web page and the Setup app change.
     mcp_server.AddTool("self.robot.get_options",
-                       "The robot's options as JSON: quiet (no talking after quiet_seconds without interaction), "
-                       "quiet_now, barge_in (user may talk over the robot), barge_gap_ms (deaf time after a reply "
-                       "starts), auto_dim, night_dim, subtitles.",
+                       "Current robot options as JSON.",
                        std::vector<Property>{}, [](const PropertyList&) -> ReturnValue { return optionsJson(); });
     mcp_server.AddTool(
         "self.robot.set_options",
-        "Change options; only the arguments you pass change; returns the options as JSON. "
-        "quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking (camera + face following; off frees RAM): \"true\" or \"false\", empty keeps. "
-        "quiet_seconds 10..3600 (idle time before no-talking mode), barge_gap_ms 0..10000 (barge-in deaf time after a "
-        "reply starts), face_tracking_hz 0.5..5.0 (target analysis rate, empty keeps), -1 keeps. Barge-in needs echo cancel (Audio settings).",
+        "Update options (empty/-1 keeps): quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking, wave_interact (true/false), "
+        "quiet_seconds 10..3600, barge_gap_ms 0..10000, face_tracking_hz 0.5..5.0.",
         PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
                       Property("quiet_seconds", kPropertyTypeInteger, -1, -1, 3600),
                       Property("barge_in", kPropertyTypeString, std::string("")),
@@ -266,9 +255,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.request_attention tool");
     mcp_server.AddTool("self.robot.request_attention",
-                       "Get the user's attention without speaking: the robot chimes, flashes its lights and turns "
-                       "toward the nearest face. Use it when a notification arrives or you want to start talking. "
-                       "urgent: true also jolts the head. Rate limited to once per 4 seconds.",
+                       "Chime, flash LEDs, and turn to face (urgent: true also jolts head).",
                        PropertyList({Property("urgent", kPropertyTypeBoolean, false)}),
                        [](const PropertyList& pr) -> ReturnValue {
                            stackchan::events::requestAttention(pr["urgent"].value<bool>());
@@ -278,13 +265,11 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.get_sensors, listen_environment tools");
     mcp_server.AddTool(
         "self.robot.get_event_log",
-        "What woke or moved the robot lately: last 60 events as JSON [{ms,src,d}], oldest first. Sources: headtouch "
-        "(intensities), touch, pet, prox (hand near/far), greet (wake or skipped), notify, wake (wake word).",
+        "Last 60 wake/touch/prox/notify events as JSON [{ms,src,d}].",
         PropertyList(), [](const PropertyList&) -> ReturnValue { return stackchan::events::traceJson(); });
     mcp_server.AddTool(
         "self.robot.get_sensors",
-        "Read the sensors as JSON: lux (~100 dim room, 500+ bright), dark, proximity, near (within a few cm), battery, "
-        "charging, tilt_deg, face_seen, yaw/pitch in degrees.",
+        "Sensors JSON: lux, dark, proximity, near, battery, charging, tilt_deg, face_seen, yaw, pitch.",
         PropertyList(), [this](const PropertyList&) -> ReturnValue {
             using namespace stackchan::sensors;
             const float ax = accelX.load(), ay = accelY.load(), az = accelZ.load();
@@ -305,8 +290,7 @@ void Hal::xiaozhi_mcp_init()
         });
     mcp_server.AddTool(
         "self.robot.listen_environment",
-        "How loud the room is now, as JSON: level_db and peak_db in dBFS (-60 quiet, -40 talking, -25 loud), label, "
-        "mic_active (false = stale reading). Nothing is recorded.",
+        "Room noise JSON: level_db, peak_db (dBFS), label, mic_active.",
         PropertyList(), [](const PropertyList&) -> ReturnValue {
             float rms, peak;
             uint32_t age;
@@ -322,9 +306,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.set_emotion, look_at, play_sound, set_auto_dim, get_status tools");
     mcp_server.AddTool("self.robot.set_emotion",
-                       "Set the robot's facial expression. emotion: neutral, happy, angry, sad, doubt, sleepy, worried, "
-                       "thinking, scared, cool (shades), nerdy (glasses), inquisitive, unsatisfied, stressed or straining (pushing_hard). "
-                       "It stays until changed; set neutral to return to normal.",
+                       "Set face emotion: neutral, happy, angry, sad, doubt, sleepy, worried, thinking, scared, cool, nerdy, inquisitive, unsatisfied, stressed, straining.",
                        PropertyList({Property("emotion", kPropertyTypeString, std::string("neutral"))}),
                        [](const PropertyList& properties) -> ReturnValue {
                            using stackchan::avatar::Emotion;
@@ -361,9 +343,17 @@ void Hal::xiaozhi_mcp_init()
                            GetStackChan().avatar().setEmotion(e);
                            return std::string("{\"ok\":true}");
                        });
+    mcp_server.AddTool("self.robot.set_theme",
+                       "Set avatar colour theme (saved): default, midnight, mint, amber, paper, rose, cyber, or next.",
+                       PropertyList({Property("theme", kPropertyTypeString, std::string("next"))}),
+                       [](const PropertyList& properties) -> ReturnValue {
+                           auto name = properties["theme"].value<std::string>();
+                           if (!hal_bridge::set_avatar_theme(name.c_str()))
+                               return std::string("{\"ok\":false,\"error\":\"unknown theme\"}");
+                           return std::string("{\"ok\":true,\"theme\":\"") + hal_bridge::avatar_theme() + "\"}";
+                       });
     mcp_server.AddTool("self.robot.look_at",
-                       "Turn the head toward a point in the camera view. x: -100 (left) to 100 (right); "
-                       "y: -100 (down) to 100 (up). 0,0 is straight ahead. speed 50-1000 (default 400).",
+                       "Look at camera point x,y (-100..100, 0,0=center), speed 50..1000.",
                        PropertyList({Property("x", kPropertyTypeInteger, 0, -100, 100),
                                      Property("y", kPropertyTypeInteger, 0, -100, 100),
                                      Property("speed", kPropertyTypeInteger, 400, 50, 1000)}),
@@ -376,7 +366,7 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
     mcp_server.AddTool("self.robot.play_sound",
-                       "Play a built-in sound. name: notification, hello, camera, popdown.",
+                       "Play sound: notification, hello, camera, popdown.",
                        PropertyList({Property("name", kPropertyTypeString, std::string("notification"))}),
                        [](const PropertyList& properties) -> ReturnValue {
                            auto name = properties["name"].value<std::string>();
@@ -388,7 +378,7 @@ void Hal::xiaozhi_mcp_init()
                            return std::string("{\"ok\":true}");
                        });
     mcp_server.AddTool("self.robot.set_auto_dim",
-                       "Turn the automatic screen dimming (by room light) on or off.",
+                       "Toggle auto screen dimming by room light.",
                        PropertyList({Property("enabled", kPropertyTypeBoolean, true)}),
                        [](const PropertyList& properties) -> ReturnValue {
                            stackchan::sensors::autoDimEnabled.store(properties["enabled"].value<bool>());
@@ -396,8 +386,7 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
     mcp_server.AddTool("self.robot.sleep",
-                       "Put the robot to sleep (on: true) or wake it (on: false). Asleep: screen off, LEDs off, "
-                       "head still, no face tracking. Waking restores all of it. Not saved over a reboot.",
+                       "Sleep (on: true) or wake (on: false) screen, LEDs, and tracking.",
                        PropertyList({Property("on", kPropertyTypeBoolean, true)}),
                        [](const PropertyList& properties) -> ReturnValue {
                            struct Before { IdleParams idle; uint8_t backlight; bool tracking; };
@@ -428,8 +417,7 @@ void Hal::xiaozhi_mcp_init()
                            return true;
                        });
     mcp_server.AddTool("self.robot.get_status",
-                       "Robot state: wifi signal level (0 none, 1 low, 2 medium, 3 high), battery, charging, "
-                       "standby behaviour on/off and pace, auto-dim on/off.",
+                       "Status JSON: wifi (0..3), battery, charging, standby, auto_dim, quiet, barge_in.",
                        std::vector<Property>{}, [this](const PropertyList&) -> ReturnValue {
                            auto ip = idleParams();
                            char b[256];
@@ -448,17 +436,14 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.search_face, face_state tools");
     mcp_server.AddTool("self.robot.search_face",
-                       "Sweep the head slowly around the room looking for a face; it locks on and follows when one "
-                       "appears. Use when asked to look for or find the person.",
+                       "Sweep room to find and track a face.",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
                            stackchan::tracking::setFaceTracking(true);
                            stackchan::tracking::requestFaceSearch();
                            return true;
                        });
     mcp_server.AddTool("self.robot.look_at_me",
-                       "Find the person and look at them. Use when asked to look at me, find me or face me. Sweeps the "
-                       "room if no face is in view, centres on the face, waits up to 12 s. Returns JSON: found, "
-                       "centered, offset_x, offset_y. Tracking stays on afterwards.",
+                       "Find and center on user's face (up to 12 s); returns found/centered/offset JSON.",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
                            using namespace stackchan::tracking;
                            setFaceTracking(true);
@@ -479,8 +464,7 @@ void Hal::xiaozhi_mcp_init()
                            return std::string(b);
                        });
     mcp_server.AddTool("self.robot.face_state",
-                       "Whether the camera currently sees a face. Returns JSON: tracking, seen, searching, and the "
-                       "face offset from the image centre (x right, y down, -1..1).",
+                       "Face tracker JSON: tracking, seen, searching, offset_x, offset_y (-1..1).",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
                            auto f = stackchan::tracking::faceState();
                            char b[160];
@@ -493,8 +477,7 @@ void Hal::xiaozhi_mcp_init()
     mclog::tagInfo(_tag, "add robot.set_led_color tool");
     mcp_server.AddTool(
         "self.robot.set_led_color",
-        "Set the color of the robot's INTERNAL onboard LED. This is NOT for room lights. "
-        "Values: 0-168 (safe range). Red=168,0,0; Green=0,168,0; Blue=0,0,168; White=100,100,100; Off=0,0,0.",
+        "Set robot's onboard LED RGB (0..168; not room lights).",
         PropertyList({Property("red", kPropertyTypeInteger, 0, 0, 168),
                       Property("green", kPropertyTypeInteger, 0, 0, 168),
                       Property("blue", kPropertyTypeInteger, 0, 0, 168)}),
@@ -515,8 +498,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.create_reminder tool");
     mcp_server.AddTool("self.robot.create_reminder",
-                       "Create a reminder. Duration is in seconds. Message is what to say when time is up. Set repeat "
-                       "to true to repeat the reminder.",
+                       "Create reminder: duration_seconds (1..86400), message, repeat.",
                        PropertyList({Property("duration_seconds", kPropertyTypeInteger, 60, 1, 86400),
                                      Property("message", kPropertyTypeString, std::string("Time's up!")),
                                      Property("repeat", kPropertyTypeBoolean, false)}),
@@ -539,7 +521,7 @@ void Hal::xiaozhi_mcp_init()
                        });
 
     mcp_server.AddTool("self.robot.stop_alarm",
-                       "Silence the timer or reminder alarm that is ringing now (sound and white blinking).",
+                       "Stop active timer/reminder alarm.",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
                            stackchan::events::stopAlarm();
                            return true;
@@ -547,8 +529,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.pomodoro tool");
     mcp_server.AddTool("self.robot.pomodoro",
-                       "Start or stop a pomodoro: 25 min focus, 5 min break, 15 min break after every 4th focus. "
-                       "A countdown shows on screen and a card appears at each change. action is start or stop.",
+                       "Pomodoro 25/5/15 min timer: action = start or stop.",
                        PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            std::string action = properties["action"].value<std::string>();
@@ -588,7 +569,7 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.get_pomodoro, show_message tools");
     mcp_server.AddTool("self.robot.get_pomodoro",
-                       "Pomodoro state: running, phase (Focus/Break/Long break), seconds left, finished focus blocks.",
+                       "Pomodoro JSON: running, phase, remaining_s, completed.",
                        std::vector<Property>{}, [](const PropertyList&) -> ReturnValue {
                            LvglLockGuard lock;
                            auto st = stackchan::cards::pomodoroStatus();
@@ -598,8 +579,7 @@ void Hal::xiaozhi_mcp_init()
                            return std::string(b);
                        });
     mcp_server.AddTool("self.robot.show_message",
-                       "Show a short text on the robot's screen for a few seconds (a banner). Use it for things worth "
-                       "seeing, not hearing: a result, a number, a link name. text is cut at 120 characters; seconds 1..30.",
+                       "Show screen banner: text (<=120 chars), seconds (1..30).",
                        PropertyList({Property("text", kPropertyTypeString),
                                      Property("seconds", kPropertyTypeInteger, 4, 1, 30)}),
                        [](const PropertyList& pr) -> ReturnValue {

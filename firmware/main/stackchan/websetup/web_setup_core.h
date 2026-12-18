@@ -75,6 +75,17 @@ inline bool hostOk(std::string_view h)
     return true;
 }
 
+// http://host[:port]/path or https://..., at most 200 chars, no spaces or separators (D-084).
+inline bool otaUrlOk(std::string_view u)
+{
+    if (u.size() > 200 || !plainChars(u, false)) return false;
+    size_t skip = 0;
+    if (u.substr(0, 7) == "http://") skip = 7;
+    else if (u.substr(0, 8) == "https://") skip = 8;
+    else return false;
+    return u.size() > skip;
+}
+
 // ws://host[:port]/path or wss://..., at most 200 chars, no spaces or separators.
 inline bool voiceUrlOk(std::string_view u)
 {

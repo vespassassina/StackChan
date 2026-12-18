@@ -28,6 +28,16 @@ int main()
     assert(t.check("") == Auth::Bad);
     assert(t.check("ABCD234") == Auth::Bad);
 
+    // ota url (D-084)
+    assert(otaUrlOk("http://192.168.2.6:8003/xiaozhi/ota/"));
+    assert(otaUrlOk("https://api.tenclass.net/xiaozhi/ota/"));
+    assert(!otaUrlOk("ws://192.168.2.6:8000/"));
+    assert(!otaUrlOk("http://"));
+    assert(!otaUrlOk("https://"));
+    assert(!otaUrlOk("http://a b/"));
+    assert(!otaUrlOk("http://h;x/"));
+    assert(!otaUrlOk(""));
+
     // voice url
     assert(voiceUrlOk("ws://192.168.2.6:8000/xiaozhi/v1/"));
     assert(voiceUrlOk("wss://api.tenclass.net/xiaozhi/v1/"));

@@ -5,10 +5,10 @@
 
 namespace stackchan::sensors {
 
-constexpr uint32_t kProxInspectMs        = 500;   // sustained near before converging eyes & inspecting
+constexpr uint32_t kProxInspectMs        = 300;   // sustained near before converging eyes & inspecting (D-084)
 constexpr uint32_t kProxReleaseMs        = 400;   // far this long before releasing inspect
-constexpr int      kProxRecoilRaw        = 1400;  // ~2 cm: too close -> quick micro-recoil
-constexpr uint32_t kProxRecoilCooldownMs = 5000;
+constexpr int      kProxRecoilRaw        = 350;   // super close behind CoreS3 glass -> quick micro-recoil (D-084)
+constexpr uint32_t kProxRecoilCooldownMs = 4000;
 
 enum class ProxReaction : uint8_t { None, InspectStart, InspectEnd, Recoil };
 

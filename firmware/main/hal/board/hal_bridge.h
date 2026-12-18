@@ -53,6 +53,9 @@ bool is_xiaozhi_idle();
 // Spoken-text caption under the avatar. Off by default; stored in NVS ("display"/"subtitles").
 bool subtitles_enabled();
 void set_subtitles(bool on);
+// Avatar colour theme (U5). Stored in NVS ("display"/"theme").
+std::string avatar_theme();
+bool set_avatar_theme(const char* name);  // supports "next" to cycle; returns false if unknown
 XiaozhiConfig_t get_xiaozhi_config();
 void set_xiaozhi_config(const XiaozhiConfig_t& config);
 

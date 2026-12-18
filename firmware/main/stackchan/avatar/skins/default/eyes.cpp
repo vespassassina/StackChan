@@ -49,6 +49,12 @@ DefaultEyes::DefaultEyes(lv_obj_t* parent, lv_color_t primaryColor, lv_color_t s
     setRotation(0);
 }
 
+void DefaultEyes::setColors(lv_color_t primaryColor, lv_color_t secondaryColor)
+{
+    if (_eye) _eye->setBgColor(primaryColor);
+    if (_eyelid) _eyelid->setBgColor(secondaryColor);
+}
+
 DefaultEyes::~DefaultEyes()
 {
     _eyelid.reset();

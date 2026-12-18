@@ -9,6 +9,8 @@ static const Theme kThemes[] = {
     {"mint",     0x81DBBD, 0x0B1F18},
     {"amber",    0xFFB84D, 0x1A1100},
     {"paper",    0x1A1A1A, 0xF2EEE3},
+    {"rose",     0xFF9EC4, 0x1F0B14},
+    {"cyber",    0x00F0FF, 0x060A18},
 };
 
 size_t themeCount() { return sizeof(kThemes) / sizeof(kThemes[0]); }

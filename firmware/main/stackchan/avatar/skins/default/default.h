@@ -22,6 +22,7 @@ public:
     lv_color_t secondaryColor = lv_color_black();
 
     void init(lv_obj_t* parent, const lv_font_t* font = &lv_font_montserrat_16);
+    void setPalette(uint32_t primaryHex, uint32_t secondaryHex) override;
     uitk::lvgl_cpp::Container* getPanel() const;
 
 protected:
@@ -46,6 +47,7 @@ public:
     void setEmotion(const Emotion& emotion) override;
     void setVisible(bool visible) override;
     void setSize(int size) override;
+    void setColors(lv_color_t primaryColor, lv_color_t secondaryColor);
 
 private:
     bool _is_left_eye    = false;
@@ -69,6 +71,7 @@ public:
     void setWeight(int weight) override;
     void setRotation(int rotation) override;
     void setVisible(bool visible) override;
+    void setColors(lv_color_t primaryColor, lv_color_t secondaryColor);
 
 private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _mouth;
@@ -87,6 +90,7 @@ public:
     void clearSpeech() override;
     void setVisible(bool visible) override;
     void setTextFont(void* font) override;
+    void setColors(lv_color_t primaryColor, lv_color_t secondaryColor);
 
 private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _container;
