@@ -281,21 +281,23 @@ static void task(void*)
             const int curYaw       = mCur.getCurrentYawAngle();
             const int curPitch     = mCur.getCurrentPitchAngle();
             const bool canTrack    = !searching && now >= g_holdUntil.load();  // allow MotionGrid even when proxNear so hand-following works (D-083)
-            const auto mot         = canTrack ? motionGrid.updateGrid(rawGrid, curYaw, curPitch, now, seen, ex, ey,
+            // D-092: objects count only when near (proximity sensor). Far motion never takes the head.
+            const bool prox        = stackchan::sensors::proxNear.load();
+            const auto mot         = (canTrack && prox) ? motionGrid.updateGrid(rawGrid, curYaw, curPitch, now, seen, ex, ey,
                                                                       stackchan::sensors::proxNear.load())
                                               : MotionResult{};
             // Colour follower (D-085): seed on a proximity edge or a motion hit, release when a conversation starts.
-            const bool prox = stackchan::sensors::proxNear.load();
             ColorResult col;
             if (interacting) {
                 col = colorFollower.stop(now);
             } else if (canTrack && !colorFollower.locked()) {
                 bool ok = false;
                 if (prox && !wasProx) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
-                else if (mot.active) ok = colorFollower.seed(colorGrid, mot.x, mot.y, now, seen);
                 if (ok) ESP_LOGI(TAG, "colour lock (stolen=%d)", (int)seen);
             }
             wasProx = prox;
+            // D-092: a face in view wins; the colour lock holds only while the object is still near.
+            if (colorFollower.locked() && seen && !prox) col = colorFollower.stop(now);
             if (colorFollower.locked()) {
                 col = colorFollower.update(colorGrid, now);
                 if (!colorFollower.locked()) ESP_LOGI(TAG, "colour release (return=%d)", (int)col.returnToFace);
@@ -303,8 +305,8 @@ static void task(void*)
             const bool colLocked   = colorFollower.locked();
             const bool motControl  = mot.active || mot.steal || colLocked;
             // D-091: LED tracking indicator. Object (colour lock or motion) wins over face.
-            if (colLocked || mot.active) stackchan::leds::setTracking(stackchan::leds::Track::Object);
-            else if (seen || coast) stackchan::leds::setTracking(stackchan::leds::Track::Face);
+            if (seen || coast) stackchan::leds::setTracking(stackchan::leds::Track::Face);  // face wins (D-092)
+            else if (colLocked || mot.active) stackchan::leds::setTracking(stackchan::leds::Track::Object);
             if (seen || mot.active) {
                 stackchan::sensors::lastInterestingMs.store((uint32_t)(now / 1000), std::memory_order_relaxed);
             }
