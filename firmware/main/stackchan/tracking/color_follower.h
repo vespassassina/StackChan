@@ -13,9 +13,9 @@ constexpr int     kCgH               = 48;
 constexpr int     kCgN               = kCgW * kCgH;
 constexpr int     kColorMinSum       = 60;      // darker pixels have noisy chromaticity
 constexpr int     kColorMaxChan      = 245;     // blown-out pixels carry no colour
-constexpr float   kChromaTol         = 0.11f;   // |drn|+|dgn|
+constexpr float   kChromaTol         = 0.13f;   // |drn|+|dgn|
 constexpr int     kLumaTol           = 65;
-constexpr int     kColorMinHits      = 6;
+constexpr int     kColorMinHits      = 4;
 constexpr float   kColorWindow       = 0.45f;   // search radius around the last centroid (normalised -1..1)
 constexpr float   kColorFloodFrac    = 0.45f;   // more of the frame matching = background, not a hand
 constexpr float   kColorEma          = 0.7f ;
@@ -63,27 +63,17 @@ public:
     {
         if (_locked) return false;
         if (_cooldownUntil > 0 && nowUs < _cooldownUntil) return false;
-        const int cx = std::clamp((int)((sx + 1.0f) * 0.5f * kCgW), 0, kCgW - 1);
-        const int cy = std::clamp((int)((sy + 1.0f) * 0.5f * kCgH), 0, kCgH - 1);
-        float sr = 0, sg = 0, sy2 = 0;
-        int n = 0;
-        for (int y = std::max(0, cy - 1); y <= std::min(kCgH - 1, cy + 1); y++)
-            for (int x = std::max(0, cx - 1); x <= std::min(kCgW - 1, cx + 1); x++) {
-                float rn, gn; int Y;
-                if (!chroma(grid + (y * kCgW + x) * 3, rn, gn, Y)) continue;
-                sr += rn; sg += gn; sy2 += Y; n++;
-            }
-        if (n < 5) return false;
-        _rn0 = _rnSeed = sr / n; _gn0 = _gnSeed = sg / n; _Y0 = (int)(sy2 / n);
-        int hits = 0;
-        float mx, my;
-        scan(grid, -1.0f, 1.0f, -1.0f, 1.0f, hits, mx, my);
-        if (hits < kColorMinHits || hits > (int)(kColorFloodFrac * kCgN)) return false;
-        _locked = true; _stolen = stolen;
-        _startUs = _lastHitUs = nowUs;
-        _floodSinceUs = 0;
-        _cx = _ex = mx; _cy = _ey = my;
-        return true;
+        const int cx0 = std::clamp((int)((sx + 1.0f) * 0.5f * kCgW), 0, kCgW - 1);
+        const int cy0 = std::clamp((int)((sy + 1.0f) * 0.5f * kCgH), 0, kCgH - 1);
+        // The motion centroid often sits on the edge of the hand: if the exact spot gives no blob,
+        // try a ring of neighbours before giving up (field report: hard to lock on).
+        static const int kOff[9][2] = {{0,0},{4,0},{-4,0},{0,4},{0,-4},{4,4},{-4,4},{4,-4},{-4,-4}};
+        for (const auto& o : kOff) {
+            const int cx = std::clamp(cx0 + o[0], 0, kCgW - 1);
+            const int cy = std::clamp(cy0 + o[1], 0, kCgH - 1);
+            if (trySeed(grid, cx, cy, nowUs, stolen)) return true;
+        }
+        return false;
     }
 
     ColorResult update(const uint8_t grid[kCgN * 3], int64_t nowUs)
@@ -125,6 +115,29 @@ public:
     ColorResult stop(int64_t nowUs) { return _locked ? release(nowUs, false) : ColorResult{}; }
 
 private:
+    bool trySeed(const uint8_t grid[kCgN * 3], int cx, int cy, int64_t nowUs, bool stolen)
+    {
+        float sr = 0, sg = 0, sy2 = 0;
+        int n = 0;
+        for (int y = std::max(0, cy - 1); y <= std::min(kCgH - 1, cy + 1); y++)
+            for (int x = std::max(0, cx - 1); x <= std::min(kCgW - 1, cx + 1); x++) {
+                float rn, gn; int Y;
+                if (!chroma(grid + (y * kCgW + x) * 3, rn, gn, Y)) continue;
+                sr += rn; sg += gn; sy2 += Y; n++;
+            }
+        if (n < 5) return false;
+        _rn0 = _rnSeed = sr / n; _gn0 = _gnSeed = sg / n; _Y0 = (int)(sy2 / n);
+        int hits = 0;
+        float mx, my;
+        scan(grid, -1.0f, 1.0f, -1.0f, 1.0f, hits, mx, my);
+        if (hits < kColorMinHits || hits > (int)(kColorFloodFrac * kCgN)) return false;
+        _locked = true; _stolen = stolen;
+        _startUs = _lastHitUs = nowUs;
+        _floodSinceUs = 0;
+        _cx = _ex = mx; _cy = _ey = my;
+        return true;
+    }
+
     ColorResult release(int64_t nowUs, bool cooldown)
     {
         ColorResult r;

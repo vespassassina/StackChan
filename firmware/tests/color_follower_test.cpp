@@ -176,6 +176,15 @@ static void testSlowColourDriftKeepsLock()
     }
 }
 
+static void testSeedOffEdgeFindsBlob()
+{
+    ColorFollower f;
+    uint8_t g[kCgN * 3];
+    fill(g, 100, 100, 100); blob(g, 35, 20);  // seed point (32,24) is background, blob starts 3 cells right
+    CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
+    CHECK(f.locked());
+}
+
 int main()
 {
     testSmallDistantBlobLocksAndTracks();
@@ -188,6 +197,7 @@ int main()
     testNoReturnWhenNotStolen();
     testMaxFollowAndCooldown();
     testFloodReleases();
+    testSeedOffEdgeFindsBlob();
     if (fails) { printf("%d failures\n", fails); return 1; }
     printf("color_follower_test ok\n");
     return 0;

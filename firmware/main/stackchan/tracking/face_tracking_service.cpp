@@ -346,10 +346,10 @@ static void task(void*)
             } else if (col.active) {
                 // The camera delivers ~8 frames/s, so aim past the blob and glide at a speed matched to the error:
                 // the head keeps moving between frames instead of jerking per frame (field report: stuttery).
-                const int dy = std::clamp((int)(col.x * 650.0f), -600, 600);
+                const int dy = std::clamp((int)(col.x * 800.0f), -700, 700);
                 const int dp = std::clamp((int)(-col.y * 420.0f), -350, 350);
                 const float errMag = std::max(std::fabs(col.x), std::fabs(col.y));
-                const int colSpeed = std::clamp((int)(250.0f + errMag * 1100.0f), 250, 900);
+                const int colSpeed = std::clamp((int)(300.0f + errMag * 1200.0f), 300, 1000);
                 if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
                     const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
                     const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
