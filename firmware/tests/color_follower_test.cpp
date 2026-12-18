@@ -11,11 +11,11 @@ static void fill(uint8_t g[kCgN * 3], uint8_t r, uint8_t gr, uint8_t b)
 {
     for (int i = 0; i < kCgN; i++) { g[i * 3] = r; g[i * 3 + 1] = gr; g[i * 3 + 2] = b; }
 }
-// Red 4x4 blob with top-left cell (cx, cy).
-static void blob(uint8_t g[kCgN * 3], int cx, int cy)
+// Red blob (side cells, default 8) with top-left cell (cx, cy).
+static void blob(uint8_t g[kCgN * 3], int cx, int cy, int side = 8)
 {
-    for (int y = cy; y < cy + 4; y++)
-        for (int x = cx; x < cx + 4; x++) {
+    for (int y = cy; y < cy + side; y++)
+        for (int x = cx; x < cx + side; x++) {
             if (x < 0 || x >= kCgW || y < 0 || y >= kCgH) continue;
             uint8_t* p = g + (y * kCgW + x) * 3;
             p[0] = 200; p[1] = 50; p[2] = 50;
@@ -29,12 +29,12 @@ static void testTracksMovingBlob()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);  // centre ~ (15.5, 11.5)
+    fill(g, 100, 100, 100); blob(g, 28, 20);  // centre ~ (15.5, 11.5)
     CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
     CHECK(f.locked());
     int64_t t = 0;
-    const int xs[] = {14, 8, 3, 14, 22, 26};
-    const int ys[] = {10, 10, 6, 2, 12, 18};
+    const int xs[] = {28, 16, 6, 28, 44, 52};
+    const int ys[] = {20, 20, 12, 4, 24, 36};
     for (int i = 0; i < 6; i++) {
         // blob moves a few cells per tick (hand moving, head moving)
         for (int s = 1; s <= 3; s++) {
@@ -45,8 +45,8 @@ static void testTracksMovingBlob()
             auto r = f.update(g, t);
             CHECK(r.active);
             if (s == 3) {
-                CHECK(std::fabs(r.x - cellToNorm(xs[i] + 1, kCgW) - 0.0f) < 0.35f);
-                CHECK(std::fabs(r.y - cellToNorm(ys[i] + 1, kCgH)) < 0.35f);
+                CHECK(std::fabs(r.x - cellToNorm(xs[i] + 4, kCgW) - 0.0f) < 0.35f);
+                CHECK(std::fabs(r.y - cellToNorm(ys[i] + 4, kCgH)) < 0.35f);
             }
         }
     }
@@ -57,7 +57,7 @@ static void testStationaryStaysLocked()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);
+    fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
     for (int i = 1; i <= 60; i++) {  // 7.5 s
         auto r = f.update(g, i * 125 * kMs);
@@ -87,7 +87,7 @@ static void testLeavesFrameReleases()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);
+    fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, true));
     fill(g, 100, 100, 100);  // blob gone
     int64_t t = 0;
@@ -107,7 +107,7 @@ static void testNoReturnWhenNotStolen()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);
+    fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
     fill(g, 100, 100, 100);
     bool ret = false;
@@ -119,7 +119,7 @@ static void testMaxFollowAndCooldown()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);
+    fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, true));
     int64_t t = 0; bool ret = false;
     while (f.locked() && t < 20000 * kMs) { t += 125 * kMs; ret |= f.update(g, t).returnToFace; }
@@ -134,7 +134,7 @@ static void testFloodReleases()
 {
     ColorFollower f;
     uint8_t g[kCgN * 3];
-    fill(g, 100, 100, 100); blob(g, 14, 10);
+    fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
     fill(g, 200, 50, 50);  // whole frame turns hand-coloured (hand covers lens)
     int64_t t = 0;
@@ -142,8 +142,44 @@ static void testFloodReleases()
     CHECK(!f.locked());
 }
 
+// A far-away object covers only a few cells: it must still lock and follow (field report: worked only at ~3 cm).
+static void testSmallDistantBlobLocksAndTracks()
+{
+    ColorFollower f;
+    uint8_t g[kCgN * 3];
+    fill(g, 100, 100, 100); blob(g, 31, 23, 4);  // 4x4 cells = 20x20 px of 320x240
+    CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
+    int64_t t = 0;
+    for (int i = 0; i < 20; i++) {
+        fill(g, 100, 100, 100); blob(g, 31 + i, 23, 4);
+        t += 60 * kMs;
+        auto r = f.update(g, t);
+        CHECK(r.active);
+        CHECK(std::fabs(r.x - cellToNorm(31 + i + 2, kCgW)) < 0.2f);
+    }
+}
+
+// Averaged samples: a blob edge blending 50/50 with the background must not break the lock.
+static void testSlowColourDriftKeepsLock()
+{
+    ColorFollower f;
+    uint8_t g[kCgN * 3];
+    fill(g, 100, 100, 100); blob(g, 28, 20);
+    CHECK(f.seed(g, 0.0f, 0.0f, 0, false));
+    for (int i = 1; i <= 160; i++) {  // white balance drifts: red gets slightly less saturated
+        fill(g, 100, 100, 100);
+        for (int y = 20; y < 28; y++) for (int x = 28; x < 36; x++) {
+            uint8_t* p = g + (y * kCgW + x) * 3;
+            p[0] = 200 - i / 4; p[1] = 50 + i / 8; p[2] = 50 + i / 8;
+        }
+        CHECK(f.update(g, i * 60 * kMs).active);
+    }
+}
+
 int main()
 {
+    testSmallDistantBlobLocksAndTracks();
+    testSlowColourDriftKeepsLock();
     testTracksMovingBlob();
     testStationaryStaysLocked();
     testRefusesUniformBackground();

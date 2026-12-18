@@ -1,5 +1,5 @@
 // Colour-blob follower: locks onto the colour of a hand/object and tracks it even while the servos move.
-// 32x24 RGB grid, chromaticity match (robust to brightness). Pure logic, host-testable. See docs/specs/color-follower.md.
+// 64x48 RGB grid, 5x5 box-averaged, chromaticity match (robust to brightness). Pure logic, host-testable. See docs/specs/color-follower.md.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -8,8 +8,8 @@
 
 namespace stackchan::tracking {
 
-constexpr int     kCgW               = 32;
-constexpr int     kCgH               = 24;
+constexpr int     kCgW               = 64;
+constexpr int     kCgH               = 48;
 constexpr int     kCgN               = kCgW * kCgH;
 constexpr int     kColorMinSum       = 60;      // darker pixels have noisy chromaticity
 constexpr int     kColorMaxChan      = 245;     // blown-out pixels carry no colour
@@ -18,7 +18,7 @@ constexpr int     kLumaTol           = 65;
 constexpr int     kColorMinHits      = 6;
 constexpr float   kColorWindow       = 0.45f;   // search radius around the last centroid (normalised -1..1)
 constexpr float   kColorFloodFrac    = 0.45f;   // more of the frame matching = background, not a hand
-constexpr float   kColorEma          = 0.45f;
+constexpr float   kColorEma          = 0.7f ;
 constexpr int64_t kColorLostUs       = 1200000LL;
 constexpr int64_t kColorFloodUs      = 800000LL;
 constexpr int64_t kColorMaxFollowUs  = 12000000LL;
@@ -32,17 +32,24 @@ struct ColorResult {
     int   hits         = 0;
 };
 
-// Downsample RGB888 (w x h) to a kCgW x kCgH RGB grid.
+// Downsample RGB888 (w x h) to a kCgW x kCgH RGB grid: each cell averages a 3x3 spread of samples
+// over its block, so a small or distant object keeps its colour instead of hitting or missing one pixel.
 inline void sampleRgbGrid(const uint8_t* rgb, int w, int h, uint8_t out[kCgN * 3])
 {
     if (!rgb || w <= 0 || h <= 0) return;
     for (int gy = 0; gy < kCgH; gy++) {
-        const int sy = (gy * h + h / 2) / kCgH;
         for (int gx = 0; gx < kCgW; gx++) {
-            const int sx = (gx * w + w / 2) / kCgW;
-            const uint8_t* s = rgb + (sy * w + sx) * 3;
-            uint8_t* d       = out + (gy * kCgW + gx) * 3;
-            d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
+            int r = 0, g = 0, b = 0;
+            for (int j = 0; j < 3; j++) {
+                const int sy = std::min(h - 1, (gy * h + (2 * j + 1) * h / 6) / kCgH);
+                for (int i = 0; i < 3; i++) {
+                    const int sx = std::min(w - 1, (gx * w + (2 * i + 1) * w / 6) / kCgW);
+                    const uint8_t* s = rgb + (sy * w + sx) * 3;
+                    r += s[0]; g += s[1]; b += s[2];
+                }
+            }
+            uint8_t* d = out + (gy * kCgW + gx) * 3;
+            d[0] = (uint8_t)(r / 9); d[1] = (uint8_t)(g / 9); d[2] = (uint8_t)(b / 9);
         }
     }
 }
@@ -67,7 +74,7 @@ public:
                 sr += rn; sg += gn; sy2 += Y; n++;
             }
         if (n < 5) return false;
-        _rn0 = sr / n; _gn0 = sg / n; _Y0 = (int)(sy2 / n);
+        _rn0 = _rnSeed = sr / n; _gn0 = _gnSeed = sg / n; _Y0 = (int)(sy2 / n);
         int hits = 0;
         float mx, my;
         scan(grid, -1.0f, 1.0f, -1.0f, 1.0f, hits, mx, my);
@@ -104,6 +111,7 @@ public:
         if (hits >= kColorMinHits) {
             _lastHitUs = nowUs;
             _cx = mx; _cy = my;
+            adapt();
             _ex += kColorEma * (mx - _ex);
             _ey += kColorEma * (my - _ey);
             r.active = true; r.x = _ex; r.y = _ey; r.hits = hits;
@@ -137,6 +145,15 @@ private:
         return true;
     }
 
+    // Follow slow lighting / white-balance drift, but never wander far from the seeded colour.
+    void adapt()
+    {
+        if (_scanN < kColorMinHits) return;
+        constexpr float kRate = 0.08f, kMaxDrift = 0.08f;
+        _rn0 = std::clamp(_rn0 + kRate * (_scanRn - _rn0), _rnSeed - kMaxDrift, _rnSeed + kMaxDrift);
+        _gn0 = std::clamp(_gn0 + kRate * (_scanGn - _gn0), _gnSeed - kMaxDrift, _gnSeed + kMaxDrift);
+    }
+
     bool match(const uint8_t* p) const
     {
         float rn, gn; int Y;
@@ -145,9 +162,9 @@ private:
     }
 
     // Count matches and centroid inside a normalised window.
-    void scan(const uint8_t* grid, float x0, float x1, float y0, float y1, int& hits, float& mx, float& my) const
+    void scan(const uint8_t* grid, float x0, float x1, float y0, float y1, int& hits, float& mx, float& my)
     {
-        hits = 0; float sx = 0, sy = 0;
+        hits = 0; float sx = 0, sy = 0, sr = 0, sg = 0;
         for (int gy = 0; gy < kCgH; gy++) {
             const float ny = ((gy + 0.5f) / kCgH) * 2.0f - 1.0f;
             if (ny < y0 || ny > y1) continue;
@@ -155,15 +172,19 @@ private:
                 const float nx = ((gx + 0.5f) / kCgW) * 2.0f - 1.0f;
                 if (nx < x0 || nx > x1) continue;
                 if (!match(grid + (gy * kCgW + gx) * 3)) continue;
+                { float rn, gn; int Y; chroma(grid + (gy * kCgW + gx) * 3, rn, gn, Y); sr += rn; sg += gn; }
                 hits++; sx += nx; sy += ny;
             }
         }
+        _scanN = hits;
+        if (hits) { _scanRn = sr / hits; _scanGn = sg / hits; }
         mx = hits ? sx / hits : 0.0f;
         my = hits ? sy / hits : 0.0f;
     }
 
     bool    _locked = false, _stolen = false;
-    float   _rn0 = 0, _gn0 = 0;
+    float   _rn0 = 0, _gn0 = 0, _rnSeed = 0, _gnSeed = 0, _scanRn = 0, _scanGn = 0;
+    int     _scanN = 0;
     int     _Y0 = 0;
     float   _cx = 0, _cy = 0, _ex = 0, _ey = 0;
     int64_t _startUs = 0, _lastHitUs = 0, _floodSinceUs = 0, _cooldownUntil = 0;

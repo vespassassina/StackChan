@@ -344,15 +344,25 @@ static void task(void*)
                     }
                 }
             } else if (col.active) {
-                const int dy = std::clamp((int)(col.x * 220.0f), -200, 200);
-                const int dp = std::clamp((int)(-col.y * 140.0f), -120, 120);
+                // The camera delivers ~8 frames/s, so aim past the blob and glide at a speed matched to the error:
+                // the head keeps moving between frames instead of jerking per frame (field report: stuttery).
+                const int dy = std::clamp((int)(col.x * 650.0f), -600, 600);
+                const int dp = std::clamp((int)(-col.y * 420.0f), -350, 350);
+                const float errMag = std::max(std::fabs(col.x), std::fabs(col.y));
+                const int colSpeed = std::clamp((int)(250.0f + errMag * 1100.0f), 250, 900);
                 if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
                     const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
                     const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
                     stackchan::sensors::leadEyeX.store(std::clamp(dy / 10, -24, 24), std::memory_order_relaxed);
                     stackchan::sensors::leadEyeY.store(std::clamp(-dp / 10, -16, 16), std::memory_order_relaxed);
-                    mCur.moveWithSpeed(yaw, pitch, 450);
+                    mCur.moveWithSpeed(yaw, pitch, colSpeed);
                     motionGrid.notifyMoved();
+                }
+                static int64_t lastColLog = 0, colTicks = 0;
+                ++colTicks;
+                if (now - lastColLog > 1000000) {  // 1 Hz: tick rate and blob size, to tune range and smoothness
+                    ESP_LOGI(TAG, "colour follow ticks/s=%d hits=%d off=%.2f,%.2f", (int)colTicks, col.hits, col.x, col.y);
+                    lastColLog = now; colTicks = 0;
                 }
             } else if (colLocked) {
                 // colour briefly lost: hold the head, no face PID on stale data
@@ -421,10 +431,10 @@ static void task(void*)
             if (runCnn) nextCnnAt = frameStart + (int64_t)cnnPeriodMs * 1000LL;
             // Run cheap 16x12 MotionGrid luma diff at ~6.5 Hz (150 ms) while actively chasing motion,
             // and ~3 Hz (330 ms) otherwise, with zero extra CNN cost (D-083, D-084).
-            const int lumaPeriodMs = colLocked ? 125 : ((motControl || prox) ? 150 : 330);
+            const int lumaPeriodMs = colLocked ? 50 : ((motControl || prox) ? 150 : 330);
             const int targetMs     = std::min(cnnPeriodMs, lumaPeriodMs);
             const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
-            sleepMs                = std::max(kMinRestMs, targetMs - spentMs);
+            sleepMs                = std::max(colLocked ? 30 : kMinRestMs, targetMs - spentMs);
         }
     }
     g_scanStart = 0;
