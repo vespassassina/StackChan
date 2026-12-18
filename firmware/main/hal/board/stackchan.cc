@@ -671,6 +671,7 @@ private:
         };
 
         camera_ = new StackChanCamera(video_config);
+        camera_->RestoreExplainUrl();
         camera_->SetHMirror(false);
     }
 

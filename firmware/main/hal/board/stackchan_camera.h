@@ -9,10 +9,20 @@ public:
 
     bool StreamCaptures();
 
+    // The brain announces the photo URL and token only at the start of a conversation. Keep the last
+    // pair in NVS so the idle snapshot works right after a reboot (D-089). A stale token gets a 401
+    // and is replaced by the next conversation.
+    void SetExplainUrl(const std::string& url, const std::string& token) override;
+    void RestoreExplainUrl();
+
     // Grab a fresh frame (2 warm-up frames discarded) without drawing it on the display.
     // Used by the idle snapshot, which must stay invisible.
     bool CaptureSilent() { return CaptureFrame(false, 2); }
 
+private:
+    std::string saved_url_, saved_token_;
+
+public:
     auto TryLockFrame()
     {
         return std::unique_lock<std::recursive_mutex>(capture_mutex_, std::try_to_lock);
