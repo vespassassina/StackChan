@@ -80,7 +80,7 @@ inline bool isNothingReply(const std::string& up)
 {
     static const char* const kQuiet[] = {"NOTHING",           "NONE",           "NOTHING NEW",     "NOTHING NOTABLE",
                                          "NOTHING UNUSUAL",   "NOTHING SPECIAL", "NOTHING INTERESTING", "NOTHING TO REPORT",
-                                         "NOTHING CHANGED",   "NO CHANGE",      "NO CHANGES",      "NOTHING HAS CHANGED"};
+                                         "NOTHING CHANGED",   "NO CHANGE",      "NO CHANGES",      "NOTHING HAS CHANGED", "SKIPPED"};
     for (const char* q : kQuiet)
         if (up == q) return true;
     return false;
