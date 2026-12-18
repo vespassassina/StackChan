@@ -447,7 +447,7 @@ static void snapshotTask(void*)
     auto camera = hal_bridge::board_get_camera();
     if (!camera) {
         trace("glance", "no camera");
-    } else if (!camera->Capture()) {
+    } else if (!camera->CaptureSilent()) {
         trace("glance", "capture failed");
     } else {
         auto r = camera->Explain(

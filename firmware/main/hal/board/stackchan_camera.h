@@ -9,6 +9,10 @@ public:
 
     bool StreamCaptures();
 
+    // Grab a fresh frame (2 warm-up frames discarded) without drawing it on the display.
+    // Used by the idle snapshot, which must stay invisible.
+    bool CaptureSilent() { return CaptureFrame(false, 2); }
+
     auto TryLockFrame()
     {
         return std::unique_lock<std::recursive_mutex>(capture_mutex_, std::try_to_lock);
