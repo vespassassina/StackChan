@@ -589,6 +589,19 @@ static void organicIdleTick()
                 leadClearAt = nowMs + 600;
             }
         }
+        // 5b. A brain emotion (doubt, angry...) must not outlive the conversation: back to Neutral after 3 s of idle.
+        {
+            static uint32_t idleSince = 0;
+            if (!idle) idleSince = 0;
+            else if (idleSince == 0) idleSince = nowMs ? nowMs : 1;
+            const auto emo = av.getEmotion();
+            if (idleSince && nowMs - idleSince >= 3000 && !av.isModifyLocked() && !nightActive.load() &&
+                !proxCur.inspecting() && emo != stackchan::avatar::Emotion::Neutral &&
+                emo != stackchan::avatar::Emotion::Sleepy) {
+                av.setEmotion(stackchan::avatar::Emotion::Neutral);
+                trace("emotion", "idle reset to neutral");
+            }
+        }
         // 6. Daytime boredom / sleepiness curve
         static BoredomLevel prevBored = BoredomLevel::Alert;
         if (idle && !nightActive.load() && !proxCur.inspecting()) {
