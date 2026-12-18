@@ -2,6 +2,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static const char *TAG = "Si12T";
 
@@ -230,8 +232,9 @@ esp_err_t si12t_set_ctrl2(si12t_handle_t handle)
 
     uint8_t test;
     esp_err_t ret = ESP_OK;
-    // S/W Reset Enable, Sleep Mode Enable
+    // S/W Reset Enable, hold 20 ms so baseline resets, then Sleep Mode Enable (D-078)
     ret |= si12t_i2c_write_reg(handle, SI12T_CTRL2_ADDR, 0x0F);
+    vTaskDelay(pdMS_TO_TICKS(20));
     ret |= si12t_i2c_write_reg(handle, SI12T_CTRL2_ADDR, 0x07);
     si12t_i2c_read_reg(handle, SI12T_CTRL2_ADDR, &test);
     return ret;

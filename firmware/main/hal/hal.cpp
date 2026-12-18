@@ -311,7 +311,7 @@ void setBargeGapMs(int ms)
 }
 int bargeGapMs() { return g_bargeGap; }
 static bool g_aec = true;
-static int g_micSpeak = 14, g_micSilent = 25;
+static int g_micSpeak = 14, g_micSilent = 33;
 void setAec(bool on)
 {
     g_aec = on;
@@ -357,6 +357,7 @@ void onTouch()
         return;
     }
     stackchan::leds::playCue(stackchan::leds::Cue::Touch);
+    if (!hal_bridge::is_xiaozhi_ready()) return;
     if (!hal_bridge::is_xiaozhi_idle()) {
         // Mid-conversation: non-interrupting notification (buffers while speaking, D-074).
         static Cooldown touchOnce(3000);
@@ -371,6 +372,7 @@ void onTouch()
 void onPet()
 {
     trace("pet", "swipe or long press");
+    if (!hal_bridge::is_xiaozhi_ready()) return;
     static Cooldown once(3000);
     if (!g_alarm.ringing(GetHAL().millis()) && once.allow(GetHAL().millis()))
     {

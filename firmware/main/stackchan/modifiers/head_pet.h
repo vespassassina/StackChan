@@ -23,16 +23,13 @@ class HeadPetModifier : public Modifier {
 public:
     HeadPetModifier(uint32_t restoreDelayMs = 2500) : _restore_delay_ms(restoreDelayMs)
     {
-        // Bind head-pet signals: stroke forward/backward or gentle long hold.
+        // Bind head-pet signals: real swipes only (no LongPress from drifting pads, D-078).
         _signal_connection = GetHAL().onHeadPetGesture.connect([this](HeadPetGesture gesture) {
             if (gesture == HeadPetGesture::SwipeForward) {
                 _swipe_dir   = 1;
                 _event_swipe = true;
             } else if (gesture == HeadPetGesture::SwipeBackward) {
                 _swipe_dir   = -1;
-                _event_swipe = true;
-            } else if (gesture == HeadPetGesture::LongPress) {
-                _swipe_dir   = 0;
                 _event_swipe = true;
             } else if (gesture == HeadPetGesture::Release) {
                 _event_release = true;

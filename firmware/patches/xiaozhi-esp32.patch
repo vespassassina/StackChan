@@ -501,7 +501,7 @@ index a267dbbb..b1e086d5 100644
      virtual void EnableOutput(bool enable);
  
 diff --git a/main/audio/audio_service.cc b/main/audio/audio_service.cc
-index 7f7582b5..2483cc55 100644
+index 7f7582b5..5a3563f4 100644
 --- a/main/audio/audio_service.cc
 +++ b/main/audio/audio_service.cc
 @@ -1,6 +1,12 @@
@@ -667,7 +667,35 @@ index 7f7582b5..2483cc55 100644
  
              SetDecodeSampleRate(packet->sample_rate, packet->frame_duration);
              bool decoded = false;
-@@ -610,6 +680,15 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
+@@ -530,7 +600,10 @@ void AudioService::OpusCodecTask() {
+ }
+ 
+ void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
+-    if (decoder_sample_rate_ == sample_rate && decoder_duration_ms_ == frame_duration) {
++    // Opus natively decodes any input stream rate directly to codec_->output_sample_rate()
++    // (16 kHz on CoreS3), eliminating software output resampling on Core 1 (D-078).
++    const int target_rate = codec_ != nullptr ? codec_->output_sample_rate() : sample_rate;
++    if (decoder_sample_rate_ == target_rate && decoder_duration_ms_ == frame_duration) {
+         return;
+     }
+     std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
+@@ -539,13 +612,13 @@ void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
+         opus_decoder_ = nullptr;
+     }
+     decoder_lock.unlock();
+-    esp_opus_dec_cfg_t opus_dec_cfg = OPUS_DEC_CFG(sample_rate, frame_duration);
++    esp_opus_dec_cfg_t opus_dec_cfg = OPUS_DEC_CFG(target_rate, frame_duration);
+     auto ret = esp_opus_dec_open(&opus_dec_cfg, sizeof(esp_opus_dec_cfg_t), &opus_decoder_);
+     if (opus_decoder_ == nullptr) {
+         ESP_LOGE(TAG, "Failed to create audio decoder, error code: %d", ret);
+         return;
+     }
+-    decoder_sample_rate_ = sample_rate;
++    decoder_sample_rate_ = target_rate;
+     decoder_duration_ms_ = frame_duration;
+     decoder_frame_size_ = decoder_sample_rate_ / 1000 * frame_duration;
+ 
+@@ -610,6 +683,15 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
      std::unique_lock<std::mutex> lock(audio_queue_mutex_);
      const uint32_t generation = playback_generation_;
      if (audio_decode_queue_.size() >= MAX_DECODE_PACKETS_IN_QUEUE) {
@@ -683,7 +711,7 @@ index 7f7582b5..2483cc55 100644
          if (wait) {
              audio_queue_cv_.wait(lock, [this, generation]() {
                  return service_stopped_.load() || generation != playback_generation_ ||
-@@ -731,6 +810,15 @@ void AudioService::EnableVoiceProcessing(bool enable) {
+@@ -731,6 +813,15 @@ void AudioService::EnableVoiceProcessing(bool enable) {
      }
  }
  
@@ -699,7 +727,7 @@ index 7f7582b5..2483cc55 100644
  void AudioService::EnableAudioTesting(bool enable) {
      ESP_LOGI(TAG, "%s audio testing", enable ? "Enabling" : "Disabling");
      if (enable) {
-@@ -817,12 +905,70 @@ void AudioService::ResetDecoder() {
+@@ -817,12 +908,70 @@ void AudioService::ResetDecoder() {
      }
  }
  
@@ -770,7 +798,7 @@ index 7f7582b5..2483cc55 100644
      if (!IsPlaybackDrainedLocked() || playback_drained_notified_) {
          return false;
      }
-@@ -879,3 +1025,8 @@ bool AudioService::InitializeAudioEngine() {
+@@ -879,3 +1028,8 @@ bool AudioService::InitializeAudioEngine() {
      audio_engine_->EnableDeviceAec(device_aec_enabled_);
      return true;
  }
@@ -780,7 +808,7 @@ index 7f7582b5..2483cc55 100644
 +    return {level_rms_.load(), level_peak_.load(), (uint32_t)std::max<long long>(0, age)};
 +}
 diff --git a/main/audio/audio_service.h b/main/audio/audio_service.h
-index f8b510f6..6014d6bf 100644
+index f8b510f6..aeec24c5 100644
 --- a/main/audio/audio_service.h
 +++ b/main/audio/audio_service.h
 @@ -24,6 +24,10 @@
@@ -794,6 +822,15 @@ index f8b510f6..6014d6bf 100644
  
  /*
   * There are two types of audio data flow:
+@@ -39,7 +43,7 @@
+ 
+ #define OPUS_FRAME_DURATION_MS 60
+ #define MAX_ENCODE_TASKS_IN_QUEUE 2
+-#define MAX_PLAYBACK_TASKS_IN_QUEUE 2
++#define MAX_PLAYBACK_TASKS_IN_QUEUE 4
+ #define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)
+ #define MAX_SEND_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
+ #define AUDIO_TESTING_MAX_DURATION_MS 10000
 @@ -101,6 +105,9 @@ struct AudioTask {
      uint32_t timestamp = 0;
      uint32_t playback_id = 0;
@@ -875,7 +912,7 @@ index f8b510f6..6014d6bf 100644
  
  #endif
 diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
-index 3823d102..0b2fc442 100644
+index 3823d102..a76ed19a 100644
 --- a/main/audio/engines/afe_audio_engine.cc
 +++ b/main/audio/engines/afe_audio_engine.cc
 @@ -8,6 +8,8 @@
@@ -912,25 +949,41 @@ index 3823d102..0b2fc442 100644
      if (processing_task_ == nullptr) {
          ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
                   heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-@@ -415,6 +425,25 @@ void AfeAudioEngine::ProcessingTask() {
+@@ -382,12 +392,12 @@ void AfeAudioEngine::ApplyAfeControls() {
+         }
+     }
+     if (codec_->input_reference()) {
+-        const bool enable_aec = (bits & kWakeWordEnabled) ||
+-                                (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));
+-        if (enable_aec) {
+-            afe_iface_->enable_aec(afe_data_);
+-        } else {
++        // Defer enable_aec to the silent-reference bypass below; only force-disable when disallowed.
++        const bool aec_allowed = (bits & kWakeWordEnabled) ||
++                                 (device_aec_enabled_.load() && (bits & kVoiceProcessingEnabled));
++        if (!aec_allowed && aec_running_) {
+             afe_iface_->disable_aec(afe_data_);
++            aec_running_ = false;
+         }
+     }
+ }
+@@ -415,6 +425,23 @@ void AfeAudioEngine::ProcessingTask() {
              // so they are applied here, in the task that owns the fetch side.
              ApplyAfeControls();
          }
-+        // 250 ms silent-reference AEC bypass (D-077, inspired by stack-chan-go liveEcho.h):
-+        // skip AEC CPU when the speaker has been silent for > 250 ms.
++        // 800 ms silent-reference AEC bypass (D-077, D-078):
++        // skip AEC CPU when the speaker has been silent for > 800 ms, without flapping between words.
 +        if (codec_->input_reference()) {
-+            static bool aec_running = false;
-+            static int64_t last_ref_us = 0;
 +            const int64_t now_us = esp_timer_get_time();
 +            if (stackchan::events::DoubleTalk::refActive().load(std::memory_order_relaxed)) {
-+                last_ref_us = now_us;
++                last_ref_us_ = now_us;
 +            }
 +            const EventBits_t cur_bits = xEventGroupGetBits(event_group_);
 +            const bool aec_allowed = (cur_bits & kWakeWordEnabled) ||
 +                                     (device_aec_enabled_.load() && (cur_bits & kVoiceProcessingEnabled));
-+            const bool want_aec = aec_allowed && last_ref_us > 0 && (now_us - last_ref_us) <= 250000;
-+            if (want_aec != aec_running) {
-+                aec_running = want_aec;
++            const bool want_aec = aec_allowed && last_ref_us_ > 0 && (now_us - last_ref_us_) <= 800000;
++            if (want_aec != aec_running_) {
++                aec_running_ = want_aec;
 +                if (want_aec) afe_iface_->enable_aec(afe_data_);
 +                else afe_iface_->disable_aec(afe_data_);
 +            }
@@ -938,6 +991,19 @@ index 3823d102..0b2fc442 100644
          const uint32_t generation = control_generation_.load();
          auto* result = afe_iface_->fetch_with_delay(afe_data_, portMAX_DELAY);
          if (generation != control_generation_.load() ||
+diff --git a/main/audio/engines/afe_audio_engine.h b/main/audio/engines/afe_audio_engine.h
+index 789a7e61..588f5781 100644
+--- a/main/audio/engines/afe_audio_engine.h
++++ b/main/audio/engines/afe_audio_engine.h
+@@ -69,6 +69,8 @@ private:
+     StackType_t* processing_task_stack_ = nullptr;
+     int frame_samples_ = 0;
+     bool is_speaking_ = false;
++    bool aec_running_ = false;
++    int64_t last_ref_us_ = 0;
+     std::atomic<bool> device_aec_enabled_{false};
+     // Deferred AFE buffer reset, performed by ProcessingTask (see UpdateActiveState)
+     std::atomic<bool> reset_pending_{false};
 diff --git a/main/boards/common/esp_video.cc b/main/boards/common/esp_video.cc
 index 2f31a49a..8d47849e 100644
 --- a/main/boards/common/esp_video.cc
@@ -1313,7 +1379,7 @@ index 7ee973c4..8de99dbe 100644
      /**
       * WiFi connection timeout callback
 diff --git a/main/boards/m5stack/core-s3/cores3_audio_codec.cc b/main/boards/m5stack/core-s3/cores3_audio_codec.cc
-index 84c4af61..ea27eec2 100644
+index 84c4af61..d544f880 100644
 --- a/main/boards/m5stack/core-s3/cores3_audio_codec.cc
 +++ b/main/boards/m5stack/core-s3/cores3_audio_codec.cc
 @@ -1,20 +1,24 @@
@@ -1346,19 +1412,16 @@ index 84c4af61..ea27eec2 100644
  
      CreateDuplexChannels(mclk, bclk, ws, dout, din);
  
-@@ -98,7 +102,11 @@ void CoreS3AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gp
+@@ -98,7 +102,7 @@ void CoreS3AudioCodec::CreateDuplexChannels(gpio_num_t mclk, gpio_num_t bclk, gp
      i2s_chan_config_t chan_cfg = {
          .id = I2S_NUM_0,
          .role = I2S_ROLE_MASTER,
-+#ifdef CONFIG_STACKCHAN_AI_AUDIO_TRIAL
-+        .dma_desc_num = 8,  // 240 frames at 24 kHz per descriptor.
-+#else
-         .dma_desc_num = AUDIO_CODEC_DMA_DESC_NUM,
-+#endif
+-        .dma_desc_num = AUDIO_CODEC_DMA_DESC_NUM,
++        .dma_desc_num = 8,  // 120 ms DMA buffer at 16 kHz (8 x 240 frames) to prevent underruns (D-078).
          .dma_frame_num = AUDIO_CODEC_DMA_FRAME_NUM,
          .auto_clear_after_cb = true,
          .auto_clear_before_cb = false,
-@@ -194,7 +202,7 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
+@@ -194,7 +198,7 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
      if (enable) {
          esp_codec_dev_sample_info_t fs = {
              .bits_per_sample = 16,
@@ -1367,7 +1430,7 @@ index 84c4af61..ea27eec2 100644
              .channel_mask = ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0),
              .sample_rate = (uint32_t)output_sample_rate_,
              .mclk_multiple = 0,
-@@ -204,6 +212,11 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
+@@ -204,6 +208,11 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
          }
          ESP_ERROR_CHECK(esp_codec_dev_open(input_dev_, &fs));
          ESP_ERROR_CHECK(esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), input_gain_));
@@ -1379,7 +1442,7 @@ index 84c4af61..ea27eec2 100644
      } else {
          ESP_ERROR_CHECK(esp_codec_dev_close(input_dev_));
      }
-@@ -215,9 +228,9 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
+@@ -215,9 +224,9 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
          return;
      }
      if (enable) {
@@ -1391,7 +1454,7 @@ index 84c4af61..ea27eec2 100644
              .channel = 1,
              .channel_mask = 0,
              .sample_rate = (uint32_t)output_sample_rate_,
-@@ -239,8 +252,31 @@ int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
+@@ -239,8 +248,31 @@ int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
  }
  
  int CoreS3AudioCodec::Write(const int16_t* data, int samples) {

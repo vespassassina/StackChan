@@ -48,7 +48,7 @@ int main()
     expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000").faceTracking, "16 fields: face tracking defaults on");
     // Audio: AEC and the two mic gains round-trip, clamp to the ES7210 range, default for older strings.
     auto a17 = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1");
-    expect(a17.aec && a17.micSpeakDb == 14 && a17.micSilentDb == 25 && a17.faceHzTenths == kFaceHzTenthsDefault, "17 fields: audio and face rate defaults");
+    expect(a17.aec && a17.micSpeakDb == 14 && a17.micSilentDb == 33 && a17.faceHzTenths == kFaceHzTenthsDefault, "17 fields: audio and face rate defaults");
     b.aec = false; b.micSpeakDb = 9; b.micSilentDb = 30; b.faceHzTenths = 25;
     auto ra = decodeBehaviour(encodeBehaviour(b));
     expect(!ra.aec && ra.micSpeakDb == 9 && ra.micSilentDb == 30 && ra.faceHzTenths == 25, "audio and face rate round trip");

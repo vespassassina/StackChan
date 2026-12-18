@@ -182,6 +182,15 @@ int main()
         assert(g.count(Gesture::DoubleTap) == 0);
         assert(g.count(Gesture::LongPress) == 1);
     }
+    {  // 1 drifted middle pad + 1 adjacent blip (delta 50 < 80) must NOT fire a fake swipe/pet (D-078)
+        Rig g;
+        g.hold(0, 400);
+        g.feed(3, 3, 0);
+        g.feed(3, 3, 0);
+        g.lift(100);
+        assert(g.count(Gesture::SwipeForward) == 0);
+        assert(g.count(Gesture::SwipeBackward) == 0);
+    }
     {  // idle and noise: nothing
         Rig g;
         g.lift(1000);
@@ -212,13 +221,13 @@ int main()
             for (int i = 0; i < n; i++) presses += out[i] == Gesture::Press;
         };
         for (int i = 0; i < 10; i++) step(0, false);
-        for (int i = 0; i < 2; i++) step(0, true);
+        for (int i = 0; i < 5; i++) step(0, true);  // 250 ms continuous clear to re-arm (D-078)
         for (int i = 0; i < 10; i++) step(3, true);
         assert(presses == 1);
     }
-    {  // a pad on for 8 s asks for recalibration, once
+    {  // a pad on for 4 s asks for recalibration, once
         Gate gate; uint32_t t = 1000; int recal = 0;
-        for (int i = 0; i < 180; i++) {  // 9 s
+        for (int i = 0; i < 90; i++) {  // 4.5 s
             t += 50;
             uint8_t in[3] = {3, 0, 0}, f[3];
             gate.filter(in, true, t, f);

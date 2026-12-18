@@ -22,7 +22,7 @@ struct Behaviour {
     bool faceTracking = true;  // camera + face tracking; off frees the camera, detector and RAM
     bool aec = true;       // device echo cancel; off = half duplex (auto stop)
     int micSpeakDb = 14;   // mic gain while the robot speaks (D-051; 14 by user choice, D-054)
-    int micSilentDb = 25;  // mic gain otherwise
+    int micSilentDb = 33;  // mic gain otherwise (D-079)
     int faceHzTenths = 10; // target face analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
     bool waveInteract = false;  // hand wave triggers interaction/agent notify; off = motion/curiosity only
 };
@@ -80,7 +80,7 @@ inline Behaviour decodeBehaviour(const std::string& s)
     b.faceTracking    = at(16, 1) != 0;
     b.aec             = at(17, 1) != 0;
     b.micSpeakDb      = clampInt(at(18, 14), 0, kMicGainMax);
-    b.micSilentDb     = clampInt(at(19, 25), 0, kMicGainMax);
+    b.micSilentDb     = clampInt(at(19, 33), 0, kMicGainMax);
     b.faceHzTenths    = clampInt(at(20, kFaceHzTenthsDefault), kFaceHzTenthsMin, kFaceHzTenthsMax);
     b.waveInteract    = at(21, 0) != 0;
     return b;

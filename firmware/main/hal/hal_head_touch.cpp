@@ -46,17 +46,34 @@ static void _head_touch_update_task(void* param)
     stackchan::touch::Gesture events[stackchan::touch::kMaxEvents];
 
     vTaskDelay(pdMS_TO_TICKS(200));
+    bool boot_recal_done = false;
 
     while (1) {
-        if (!stackchan::sensors::botMode.load()) {  // Home and Setup: head touch is off
+        // Ignore head touches during boot (starting/activating) while Wi-Fi/servos/camera power up;
+        // once ready, recalibrate Si12T once so its baseline reflects the settled power rails (D-079).
+        if (!stackchan::sensors::botMode.load() || !hal_bridge::is_xiaozhi_ready()) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
-        si12t_read_touch_result(si12t, &touch_result);
+        if (!boot_recal_done) {
+            boot_recal_done = true;
+            vTaskDelay(pdMS_TO_TICKS(500));
+            mclog::tagInfo(_tag, "post-boot recalibrating Si12T");
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
+            vTaskDelay(pdMS_TO_TICKS(300));
+            continue;
+        }
+        // D-048: phantom blips (intensity 1, or a single read) are noise. A pad counts only at >= 2 on two reads in a row.
+        static uint8_t prev_ok[3] = {0, 0, 0};
+        if (si12t_read_touch_result(si12t, &touch_result) != ESP_OK) {
+            prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
         si12t_parse_touch_result_to(touch_result, intensity);
 
         // Servo swings couple noise into the capacitive pads, but tiny 1-tick holding buzz keeps isMoving()
-        // true permanently. Gate only on real angular motion (> 0.8 deg per 50 ms = > 16 deg/s) + 300 ms settle (D-073).
+        // true permanently. Gate only on real angular motion (> 0.8 deg per 50 ms = > 16 deg/s) + 500 ms settle (D-073, D-078).
         static uint32_t last_move_ms = 0;
         static int prev_yaw = 0, prev_pitch = 0;
         static bool have_prev = false;
@@ -71,24 +88,23 @@ static void _head_touch_update_task(void* param)
             have_prev  = true;
         }
         if (fast_move) last_move_ms = GetHAL().millis();
-        bool quiet = (GetHAL().millis() - last_move_ms) > 300 || last_move_ms == 0;
-        // D-048: phantom blips (intensity 1, or a single read) are noise. A pad counts only at >= 2 on two reads in a row.
-        static uint8_t prev_ok[3] = {0, 0, 0};
+        bool quiet = (GetHAL().millis() - last_move_ms) > 500 || last_move_ms == 0;
         uint8_t filtered[3];
         for (int k = 0; k < 3; k++) {
             bool ok = intensity[k] >= 2;
             filtered[k] = (ok && prev_ok[k]) ? intensity[k] : 0;
             prev_ok[k] = ok;
         }
-        // D-049: after a move, a touch counts only once the pads read clear; a pad stuck on 8 s recalibrates.
+        // D-049/D-078: after a move, a touch counts only once pads read clear for 250 ms; stuck pad recalibrates at 4 s.
         static stackchan::touch::Gate gate;
         uint8_t gated[3];
         gate.filter(filtered, quiet, GetHAL().millis(), gated);
-        if (gate.takeRecalibrate()) {
-            mclog::tagWarn(_tag, "pad stuck on, recalibrating l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
-            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
-        }
+        bool need_recal = gate.takeRecalibrate();
         int n = recognizer.update(gated, GetHAL().millis(), events);
+        // Auto-recalibrate if a drifting pad triggers >= 3 single-pad presses in 10 s without a real swipe/double-tap (D-078).
+        static uint32_t burst_win_ms = 0;
+        static int burst_presses     = 0;
+        const uint32_t now_ms        = GetHAL().millis();
         for (int i = 0; i < n; i++) {
             using G = stackchan::touch::Gesture;
             HeadPetGesture gesture = _to_hal(events[i]);
@@ -98,15 +114,38 @@ static void _head_touch_update_task(void* param)
                 mclog::tagInfo(_tag, "press l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
                 { char d[48]; snprintf(d, sizeof d, "press l=%d m=%d r=%d", intensity[0], intensity[1], intensity[2]);
                   stackchan::events::trace("headtouch", d); }
+                if (now_ms - burst_win_ms > 10000) {
+                    burst_win_ms  = now_ms;
+                    burst_presses = 0;
+                }
+                if (++burst_presses >= 3) {
+                    need_recal    = true;
+                    burst_presses = 0;
+                }
+            }
+            // Fire onTouch() on completed Tap (not raw Press) so stuck/drifting pads never wake servos or loop (D-078).
+            if (events[i] == G::Tap) {
                 stackchan::events::onTouch();
                 stackchan::tracking::requestFaceSearch();
             }
-            // Only real swipes across pads trigger onPet() (a stationary drifting pad can never swipe, D-077).
-            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward)
+            // Only real full-head swipes trigger onPet() (a stationary drifting pad can never swipe, D-077, D-078).
+            if (events[i] == G::SwipeForward || events[i] == G::SwipeBackward) {
+                burst_presses = 0;
                 stackchan::events::onPet();
+            }
             // Two quick taps on the head: talk without the wake word.
-            if (events[i] == G::DoubleTap) hal_bridge::toggle_xiaozhi_chat_state();
+            if (events[i] == G::DoubleTap) {
+                burst_presses = 0;
+                hal_bridge::toggle_xiaozhi_chat_state();
+            }
             GetHAL().onHeadPetGesture.emit(gesture);
+        }
+        if (need_recal) {
+            mclog::tagWarn(_tag, "pad drift/stuck, recalibrating l={} m={} r={}", intensity[0], intensity[1], intensity[2]);
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_0);
+            prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
+            vTaskDelay(pdMS_TO_TICKS(300));
+            continue;
         }
 
         vTaskDelay(pdMS_TO_TICKS(50));

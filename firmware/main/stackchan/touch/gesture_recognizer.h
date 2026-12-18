@@ -23,7 +23,7 @@ struct Config {
     int min_intensity        = 3;    // 1-2 is a hand hovering or sensor drift, not a touch
     uint32_t min_press_ms    = 80;   // 2+ pads = real finger: snappy for quick double-taps (D-077)
     uint32_t min_single_ms   = 350;  // 1 pad: ghosts measured up to 324 ms (D-048, D-077)
-    int swipe_threshold      = 40;   // position delta, -100..100 scale
+    int swipe_threshold      = 80;   // position delta, -100..100 scale: rejects 1 drifted pad + 1 blip (delta 50) (D-078)
     uint32_t tap_max_ms      = 600;  // longer than this is a hold, not a tap
     uint32_t double_gap_ms   = 750;  // max release-to-second-touch gap for a double tap
     uint32_t long_press_ms   = 800;
@@ -64,13 +64,15 @@ private:
 // A pad on for stuck_ms asks once for a sensor recalibration.
 class Gate {
 public:
-    explicit Gate(uint32_t stuck_ms = 8000) : _stuck_ms(stuck_ms) {}
+    explicit Gate(uint32_t stuck_ms = 4000) : _stuck_ms(stuck_ms) {}
     void filter(const uint8_t in[3], bool quiet, uint32_t now_ms, uint8_t out[3]);
     bool takeRecalibrate();  // true once per stuck episode
 
 private:
+    static constexpr int kClearPolls = 5;  // 250 ms continuous clear before re-arming (D-078)
     uint32_t _stuck_ms;
     bool _armed      = true;
+    int _clear_count = 0;
     bool _on         = false;
     uint32_t _on_ms  = 0;
     bool _recal      = false;

@@ -150,6 +150,11 @@ static void task(void*)
             for (int left = sleepMs; left > 0 && g_run; left -= 100)
                 vTaskDelay(pdMS_TO_TICKS(std::min(left, 100)));
             if (!g_run) break;
+            // Pause CNN inference while speaking so Opus decode + AFE have full Core 1 & PSRAM bandwidth (D-078).
+            if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking) {
+                sleepMs = 150;
+                continue;
+            }
             const int64_t frameStart = esp_timer_get_time();
             sleepMs = kMinRestMs;  // fallback if we continue early (no camera or busy frame)
             auto camera = hal_bridge::board_get_camera();

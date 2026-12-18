@@ -113,8 +113,14 @@ void Gate::filter(const uint8_t in[3], bool quiet, uint32_t now_ms, uint8_t out[
         _on_ms = now_ms;  // ask again only after another stuck_ms
     }
 
-    if (!quiet) _armed = false;
-    else if (!any) _armed = true;
+    if (!quiet) {
+        _armed       = false;
+        _clear_count = 0;
+    } else if (!any) {
+        if (++_clear_count >= kClearPolls) _armed = true;
+    } else {
+        _clear_count = 0;
+    }
 
     bool pass = quiet && _armed;
     for (int k = 0; k < 3; k++) out[k] = pass ? in[k] : 0;

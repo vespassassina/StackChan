@@ -17,8 +17,14 @@ void load()
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return;  // first boot: defaults
     char buf[160];
     size_t len = sizeof buf;
+    bool migrated_mic = false;
     if (nvs_get_str(h, "v", buf, &len) == ESP_OK) {
         auto b = stackchan::decodeBehaviour(buf);
+        uint8_t m33 = 0;
+        if (nvs_get_u8(h, "m33", &m33) != ESP_OK && b.micSilentDb < 33) {
+            b.micSilentDb = 33;
+            migrated_mic  = true;
+        }
         stackchan::setIdleParams(b.idle);
         stackchan::sensors::autoDimEnabled.store(b.autoDim);
         stackchan::sensors::nightDimEnabled.store(b.nightDim);
@@ -34,6 +40,14 @@ void load()
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
     }
     nvs_close(h);
+    if (migrated_mic) {
+        save();
+        if (nvs_open(NS, NVS_READWRITE, &h) == ESP_OK) {
+            nvs_set_u8(h, "m33", 1);
+            nvs_commit(h);
+            nvs_close(h);
+        }
+    }
 }
 
 void save()
