@@ -52,6 +52,9 @@ static void testClassifier()
     CHECK(classifyGlanceReply("  NOTHING \n").empty());
     CHECK(classifyGlanceReply("nothing.").empty());
     CHECK(classifyGlanceReply("None").empty());
+    CHECK(classifyGlanceReply("nothing new").empty());
+    CHECK(classifyGlanceReply("{\"success\":true,\"result\":\"Nothing new.\"}").empty());
+    CHECK(classifyGlanceReply("Nothing but a cat.") == "Nothing but a cat.");
     CHECK(classifyGlanceReply("{\"success\":false,\"message\":\"x\"}").empty());
     CHECK(classifyGlanceReply("{\"success\":true,\"result\":\"NOTHING\"}").empty());
     CHECK(classifyGlanceReply("{\"success\":true}").empty());

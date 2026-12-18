@@ -74,6 +74,17 @@ inline bool jsonString(const std::string& body, const char* key, std::string& ou
     }
     return true;
 }
+
+// Phrasings the brain uses for "no comment" (upper-case, trailing . or ! already cut).
+inline bool isNothingReply(const std::string& up)
+{
+    static const char* const kQuiet[] = {"NOTHING",           "NONE",           "NOTHING NEW",     "NOTHING NOTABLE",
+                                         "NOTHING UNUSUAL",   "NOTHING SPECIAL", "NOTHING INTERESTING", "NOTHING TO REPORT",
+                                         "NOTHING CHANGED",   "NO CHANGE",      "NO CHANGES",      "NOTHING HAS CHANGED"};
+    for (const char* q : kQuiet)
+        if (up == q) return true;
+    return false;
+}
 }  // namespace detail
 
 // The remark to act on, or "" when the brain had nothing to say.
@@ -90,7 +101,7 @@ inline std::string classifyGlanceReply(const std::string& body)
     std::string up;
     for (char c : t) up += (char)toupper((unsigned char)c);
     while (!up.empty() && (up.back() == '.' || up.back() == '!')) up.pop_back();
-    if (up.empty() || up == "NOTHING" || up == "NONE") return "";
+    if (up.empty() || detail::isNothingReply(up)) return "";
     if (t.size() > kGlanceMaxChars) t.resize(kGlanceMaxChars);
     return t;
 }
