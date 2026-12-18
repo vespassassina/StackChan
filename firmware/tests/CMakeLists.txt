@@ -219,3 +219,8 @@ add_executable(color_follower_test color_follower_test.cpp)
 target_include_directories(color_follower_test PRIVATE ../main)
 target_compile_features(color_follower_test PRIVATE cxx_std_17)
 add_test(NAME color_follower_test COMMAND $<TARGET_FILE:color_follower_test>)
+
+add_executable(idle_snapshot_test idle_snapshot_test.cpp)
+target_include_directories(idle_snapshot_test PRIVATE ../main)
+target_compile_features(idle_snapshot_test PRIVATE cxx_std_17)
+add_test(NAME idle_snapshot_test COMMAND $<TARGET_FILE:idle_snapshot_test>)

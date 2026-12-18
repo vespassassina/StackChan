@@ -29,10 +29,10 @@
 
 static std::string optionsJson()
 {
-    char b[320];
+    char b[384];
     snprintf(b, sizeof b,
              "{\"quiet\":%s,\"quiet_seconds\":%d,\"quiet_now\":%s,\"barge_in\":%s,\"barge_gap_ms\":%d,"
-             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s,\"face_tracking_hz\":%.1f,\"wave_interact\":%s}",
+             "\"auto_dim\":%s,\"night_dim\":%s,\"subtitles\":%s,\"face_tracking\":%s,\"face_tracking_hz\":%.1f,\"wave_interact\":%s,\"idle_snapshot\":%s}",
              stackchan::events::quietEnabled() ? "true" : "false", stackchan::events::quietSecs(),
              stackchan::events::quiet() ? "true" : "false", stackchan::events::bargeIn() ? "true" : "false",
              stackchan::events::bargeGapMs(), stackchan::sensors::autoDimEnabled.load() ? "true" : "false",
@@ -40,7 +40,7 @@ static std::string optionsJson()
              hal_bridge::subtitles_enabled() ? "true" : "false",
              stackchan::tracking::faceTrackingEnabled() ? "true" : "false",
              stackchan::tracking::faceTrackingHzTenths() / 10.0,
-             stackchan::events::waveInteract() ? "true" : "false");
+             stackchan::events::waveInteract() ? "true" : "false", stackchan::events::idleSnapshot() ? "true" : "false");
     return b;
 }
 
@@ -212,7 +212,7 @@ void Hal::xiaozhi_mcp_init()
                        std::vector<Property>{}, [](const PropertyList&) -> ReturnValue { return optionsJson(); });
     mcp_server.AddTool(
         "self.robot.set_options",
-        "Update options (empty/-1 keeps): quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking, wave_interact (true/false), "
+        "Update options (empty/-1 keeps): quiet, barge_in, auto_dim, night_dim, subtitles, face_tracking, wave_interact, idle_snapshot (true/false), "
         "quiet_seconds 10..3600, barge_gap_ms 0..10000, face_tracking_hz 0.5..5.0.",
         PropertyList({Property("quiet", kPropertyTypeString, std::string("")),
                       Property("quiet_seconds", kPropertyTypeInteger, -1, -1, 3600),
@@ -223,7 +223,8 @@ void Hal::xiaozhi_mcp_init()
                       Property("subtitles", kPropertyTypeString, std::string("")),
                       Property("face_tracking", kPropertyTypeString, std::string("")),
                       Property("face_tracking_hz", kPropertyTypeString, std::string("")),
-                      Property("wave_interact", kPropertyTypeString, std::string(""))}),
+                      Property("wave_interact", kPropertyTypeString, std::string("")),
+                      Property("idle_snapshot", kPropertyTypeString, std::string(""))}),
         [](const PropertyList& pr) -> ReturnValue {
             auto flag = [&](const char* k, auto&& apply) {
                 auto v = pr[k].template value<std::string>();
@@ -238,6 +239,7 @@ void Hal::xiaozhi_mcp_init()
             flag("subtitles", [](bool on) { hal_bridge::set_subtitles(on); });
             flag("face_tracking", [](bool on) { stackchan::tracking::setFaceTrackingEnabled(on); });
             flag("wave_interact", [](bool on) { setWaveInteract(on); });
+            flag("idle_snapshot", [](bool on) { setIdleSnapshot(on); });
             int qs = pr["quiet_seconds"].value<int>();
             if (qs >= 0) setQuietSecs(qs);
             int bg = pr["barge_gap_ms"].value<int>();

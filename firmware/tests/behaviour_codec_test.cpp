@@ -60,7 +60,17 @@ int main()
     expect(old20.faceHzTenths == kFaceHzTenthsDefault && !old20.waveInteract, "20 fields: face rate 1.0 Hz, wave interact off");
     b.waveInteract = true;
     expect(decodeBehaviour(encodeBehaviour(b)).waveInteract, "waveInteract round trip");
-    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;7").bargeIn, "23 fields = foreign, defaults");
+    expect(!decodeBehaviour(encodeBehaviour(b)).idleSnapshot, "idleSnapshot defaults off");
+    b.idleSnapshot = true;
+    expect(decodeBehaviour(encodeBehaviour(b)).idleSnapshot, "idleSnapshot round trip");
+    {
+        Behaviour old = b;
+        old.idleSnapshot = false;
+        std::string s22 = encodeBehaviour(old);
+        s22 = s22.substr(0, s22.rfind(';'));  // 22 fields: no idleSnapshot
+        expect(!decodeBehaviour(s22).idleSnapshot && decodeBehaviour(s22).waveInteract, "22 fields: idle snapshot off, rest kept");
+    }
+    expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;0;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;0;7").bargeIn, "24 fields = foreign, defaults");
     b.faceTracking = false;
     expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
     std::cout << "ok\n";

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <stackchan/events/quiet.h>
 #include <stackchan/modifiers/behaviour_codec.h>
+#include <stackchan/modifiers/idle_snapshot.h>
 #include <stackchan/events/alarm.h>
 #include <stackchan/events/double_talk.h>
 #include <stackchan/events/notify_queue.h>
@@ -403,6 +404,10 @@ void requestAttention(bool urgent)
     }
 }
 
+static std::atomic<bool> g_idleSnapshot{false};
+void setIdleSnapshot(bool on) { g_idleSnapshot.store(on, std::memory_order_relaxed); }
+bool idleSnapshot() { return g_idleSnapshot.load(std::memory_order_relaxed); }
+
 static std::atomic<bool> g_waveInteract{false};
 void setWaveInteract(bool on) { g_waveInteract.store(on, std::memory_order_relaxed); }
 bool waveInteract() { return g_waveInteract.load(std::memory_order_relaxed); }
@@ -430,6 +435,66 @@ void onHandNear()
     else { stackchan::leds::playCue(stackchan::leds::Cue::Wave); trace("greet", "skip: wave does not wake (D-058)"); }
 }
 
+// Idle snapshot (D-087): a one-shot task takes the photo and asks the brain; the update task decides what to do with the answer.
+static IdleSnapshot       g_snap;
+static std::mutex         g_snapMx;
+static std::string        g_snapText;
+static std::atomic<bool>  g_snapReady{false};
+
+static void snapshotTask(void*)
+{
+    std::string remark;
+    auto camera = hal_bridge::board_get_camera();
+    if (!camera) {
+        trace("glance", "no camera");
+    } else if (!camera->Capture()) {
+        trace("glance", "capture failed");
+    } else {
+        auto r = camera->Explain(
+            "Idle glance from a small desk robot. If a person is in view or something clearly notable is visible, "
+            "answer with one short factual sentence about it. Otherwise answer exactly NOTHING.");
+        if (r) remark = classifyGlanceReply(*r);
+        else trace("glance", r.error().c_str());  // e.g. no explain URL until the first conversation after boot
+    }
+    {
+        std::lock_guard<std::mutex> l(g_snapMx);
+        g_snapText = remark;
+    }
+    g_snapReady.store(true, std::memory_order_release);
+    vTaskDelete(nullptr);
+}
+
+static void idleSnapshotTick(bool idle, uint32_t nowMs)
+{
+    if (g_snapReady.exchange(false, std::memory_order_acquire)) {
+        std::string remark;
+        {
+            std::lock_guard<std::mutex> l(g_snapMx);
+            remark.swap(g_snapText);
+        }
+        const bool wanted = g_snap.replyWanted(nowMs);
+        g_snap.finish();
+        if (remark.empty()) {
+            trace("glance", "nothing to say");
+        } else if (!wanted) {
+            trace("glance", "reply too late");
+        } else if (!idle || !hal_bridge::is_xiaozhi_idle()) {
+            trace("glance", "no longer idle");
+        } else {
+            trace("glance", "remark");
+            notifyOrQueue("glance", ("You just glanced at the room and saw: " + remark + " Say a short, natural remark about it.").c_str());
+            greet();
+        }
+    }
+    if (g_snap.tick(g_idleSnapshot.load(std::memory_order_relaxed), idle, nowMs)) {
+        trace("glance", "snap");
+        if (xTaskCreate(snapshotTask, "snap", 12288, nullptr, 3, nullptr) != pdPASS) {
+            trace("glance", "task failed");
+            g_snap.finish();
+        }
+    }
+}
+
 // Organic idle reactions: runs at 50 Hz inside _stackchan_update_task under LvglLockGuard.
 static void organicIdleTick()
 {
@@ -438,6 +503,7 @@ static void organicIdleTick()
     const uint32_t nowMs = GetHAL().millis();
     const bool idle      = hal_bridge::is_xiaozhi_idle() && botMode.load() && !inSettings.load() && !asleep.load();
     if (!idle) lastInterestingMs.store(nowMs, std::memory_order_relaxed);
+    idleSnapshotTick(idle && !quiet(), nowMs);
     auto& sc = GetStackChan();
     if (!sc.hasAvatar()) return;
     auto& av = sc.avatar();

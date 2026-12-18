@@ -28,6 +28,8 @@ void onTouch();     // head touched: stop alarm, else white blink + greeting
 void onHandNear();  // hand over the sensor: stop alarm, else greeting (when waveInteract is on)
 void setWaveInteract(bool on);
 bool waveInteract();
+void setIdleSnapshot(bool on);  // every 30 s idle: photo to the brain, a remark within 10 s opens speech (D-087)
+bool idleSnapshot();
 void onPet();       // stroked or held: dark-pink glow
 void startAlarm();  // timer done
 void stopAlarm();
