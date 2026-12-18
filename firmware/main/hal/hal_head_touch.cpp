@@ -46,7 +46,8 @@ static void _head_touch_update_task(void* param)
     stackchan::touch::Gesture events[stackchan::touch::kMaxEvents];
 
     vTaskDelay(pdMS_TO_TICKS(200));
-    bool boot_recal_done = false;
+    bool boot_recal_done = false, boot_recal2_done = false;
+    uint32_t boot_recal_ms = 0;
 
     while (1) {
         // Ignore head touches during boot (starting/activating) while Wi-Fi/servos/camera power up;
@@ -59,6 +60,7 @@ static void _head_touch_update_task(void* param)
             boot_recal_done = true;
             vTaskDelay(pdMS_TO_TICKS(500));
             mclog::tagInfo(_tag, "post-boot recalibrating Si12T");
+            boot_recal_ms = GetHAL().millis();
             si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
             vTaskDelay(pdMS_TO_TICKS(300));
             continue;
@@ -101,6 +103,18 @@ static void _head_touch_update_task(void* param)
         gate.filter(filtered, quiet, GetHAL().millis(), gated);
         bool need_recal = gate.takeRecalibrate();
         int n = recognizer.update(gated, GetHAL().millis(), events);
+        // D-094: the first baseline drifts a few seconds after boot. Recalibrate again at +8 s (pads clear),
+        // and ignore gestures for the first 20 s so a settling pad never starts a conversation.
+        const uint32_t since_boot = GetHAL().millis() - boot_recal_ms;
+        if (!boot_recal2_done && since_boot >= 8000) {
+            boot_recal2_done = true;
+            mclog::tagInfo(_tag, "second post-boot recalibration");
+            si12t_setup(si12t, SI12T_TYPE_LOW, SI12T_SENSITIVITY_LEVEL_2);
+            prev_ok[0] = prev_ok[1] = prev_ok[2] = 0;
+            vTaskDelay(pdMS_TO_TICKS(300));
+            continue;
+        }
+        if (since_boot < 20000) n = 0;
         // Auto-recalibrate if a drifting pad triggers >= 3 single-pad presses in 10 s without a real swipe/double-tap (D-078).
         static uint32_t burst_win_ms = 0;
         static int burst_presses     = 0;
