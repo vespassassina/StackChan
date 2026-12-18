@@ -547,7 +547,7 @@ static void organicIdleTick()
         if (!av.isModifyLocked()) {
             av.leftEye().setPosition({28, 8});
             av.rightEye().setPosition({-28, 8});
-            av.setEmotion(stackchan::avatar::Emotion::Inquisitive);
+            av.setEmotion(stackchan::avatar::Emotion::Happy);  // Inquisitive (one brow down) read as angry up close
         }
     } else if (pr == ProxReaction::InspectEnd) {
         if (!av.isModifyLocked()) {
