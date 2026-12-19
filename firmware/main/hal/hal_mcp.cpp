@@ -80,10 +80,10 @@ void Hal::xiaozhi_mcp_init()
 
     mclog::tagInfo(_tag, "add robot.set_head_angles tool");
     mcp_server.AddTool("self.robot.set_head_angles",
-                       "Move head: yaw -128..128 (-left), pitch 0..90 (+up), speed 100..1000 (150 default).",
+                       "Move head: yaw -128..128 (-left), pitch 0..90 (+up), speed 100..1000 (1000 default).",
                        PropertyList({Property("yaw", kPropertyTypeInteger, -9999, -9999, 128),
                                      Property("pitch", kPropertyTypeInteger, -9999, -9999, 90),
-                                     Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
+                                     Property("speed", kPropertyTypeInteger, 1000, 100, 1000)}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            int speed = properties["speed"].value<int>();
                            int yaw   = properties["yaw"].value<int>();
@@ -127,8 +127,8 @@ void Hal::xiaozhi_mcp_init()
                            yaw   = std::clamp(yaw, -1280, 1280);
                            pitch = std::clamp(pitch, 0, 900);
                            mclog::tagInfo(_tag, "move_head {} {} -> {},{}", dir, amount, yaw, pitch);
-                           motion.yawServo().moveWithSpeed(yaw, 300);
-                           motion.pitchServo().moveWithSpeed(pitch, 300);
+                           motion.yawServo().moveWithSpeed(yaw, 1000);
+                           motion.pitchServo().moveWithSpeed(pitch, 1000);
                            return true;
                        });
 
