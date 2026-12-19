@@ -100,7 +100,7 @@ static void testLeavesFrameReleases()
     }
     CHECK(released);
     CHECK(ret);
-    CHECK(relAt >= 1200 * kMs && relAt <= 1500 * kMs);
+    CHECK(relAt >= 2000 * kMs && relAt <= 2300 * kMs);
 }
 
 static void testNoReturnWhenNotStolen()

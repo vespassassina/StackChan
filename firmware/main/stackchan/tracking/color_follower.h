@@ -19,7 +19,7 @@ constexpr int     kColorMinHits      = 4;
 constexpr float   kColorWindow       = 0.45f;   // search radius around the last centroid (normalised -1..1)
 constexpr float   kColorFloodFrac    = 0.45f;   // more of the frame matching = background, not a hand
 constexpr float   kColorEma          = 0.7f ;
-constexpr int64_t kColorLostUs       = 1200000LL;
+constexpr int64_t kColorLostUs       = 2000000LL;
 constexpr int64_t kColorFloodUs      = 800000LL;
 constexpr int64_t kColorMaxFollowUs  = 12000000LL;
 constexpr int64_t kColorCooldownUs   = 5000000LL;

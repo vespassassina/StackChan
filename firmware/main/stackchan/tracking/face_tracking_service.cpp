@@ -72,6 +72,7 @@ constexpr int kMinRestMs = 100;  // minimum sleep between frames so Core 1 and P
 constexpr int kHzMin     = 5;    // 0.5 Hz
 constexpr int kHzMax     = 50;   // 5.0 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
+static float g_colLastX = 0.0f;  // last colour offset, for edge-exit pursuit (D-103)
 constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robot
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
@@ -351,10 +352,12 @@ static void task(void*)
             } else if (col.active) {
                 // The camera delivers ~8 frames/s, so aim past the blob and glide at a speed matched to the error:
                 // the head keeps moving between frames instead of jerking per frame (field report: stuttery).
-                const int dy = std::clamp((int)(col.x * 800.0f), -700, 700);
-                const int dp = std::clamp((int)(-col.y * 420.0f), -350, 350);
+                // D-103: bigger lead and a higher speed floor so a fast hand is caught (field report: far too slow).
+                const int dy = std::clamp((int)(col.x * 1100.0f), -900, 900);
+                const int dp = std::clamp((int)(-col.y * 560.0f), -450, 450);
                 const float errMag = std::max(std::fabs(col.x), std::fabs(col.y));
-                const int colSpeed = std::clamp((int)(300.0f + errMag * 1200.0f), 300, 1000);
+                const int colSpeed = std::clamp((int)(550.0f + errMag * 1000.0f), 550, 1000);
+                g_colLastX = col.x;
                 if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
                     const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
                     const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
@@ -370,7 +373,14 @@ static void task(void*)
                     lastColLog = now; colTicks = 0;
                 }
             } else if (colLocked) {
-                // colour briefly lost: hold the head, no face PID on stale data
+                // Colour briefly lost. If it left through a frame edge, keep turning that way (D-103); else hold.
+                static int64_t lastPush = 0;
+                if (std::fabs(g_colLastX) > 0.45f && now - lastPush > 120000) {
+                    const int yaw = std::clamp(curYaw + (g_colLastX > 0 ? 400 : -400), kYawMin, kYawMax);
+                    mCur.moveWithSpeed(yaw, curPitch, 900);
+                    motionGrid.notifyMoved();
+                    lastPush = now;
+                }
             } else if (mot.active) {
                 // Direct proportional turn toward motion centroid so hand-following tracks smoothly (D-084).
                 const int dy = std::clamp((int)(mot.x * 260.0f), -250, 250);
