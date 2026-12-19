@@ -9,11 +9,20 @@
 #include <smooth_ui_toolkit.hpp>
 #include <mooncake_log.h>
 #include <settings.h>
+#include <mutex>
 
 using namespace smooth_ui_toolkit;
 using namespace stackchan::motion;
 
 static SCSCL _scs_bus;
+
+// The half-duplex servo bus has no framing between callers. Several tasks
+// (update, face_track, headtouch, MCP) read and write it, so each
+// transaction must be exclusive or replies get mixed up (D-101).
+static std::recursive_mutex _scs_bus_mutex;
+struct BusLock {
+    std::lock_guard<std::recursive_mutex> guard{_scs_bus_mutex};
+};
 
 struct ServoConfig_t {
     int id             = -1;
@@ -83,11 +92,13 @@ public:
         }
 
         check_mode(Mode::Position);
+        BusLock bus_lock;
         _scs_bus.WritePos(_config.id, mapped_angle, 20, 0);
     }
 
     int getCurrentAngle() override
     {
+        BusLock bus_lock;
         int current_pos = _scs_bus.ReadPos(_config.id);
         if (!is_raw_pos_valid(current_pos)) {
             int fallback_angle = uitk::clamp(Servo::getCurrentAngle(), getAngleLimit().x, getAngleLimit().y);
@@ -104,6 +115,7 @@ public:
 
     bool is_moving_impl() override
     {
+        BusLock bus_lock;
         int moving = _scs_bus.ReadMove(_config.id);
         // mclog::tagInfo(_tag, "id: {} moving: {}", _id, moving);
         return moving != 0;
@@ -112,12 +124,14 @@ public:
     void setTorqueEnabled(bool enabled) override
     {
         Servo::setTorqueEnabled(enabled);
+        BusLock bus_lock;
         _scs_bus.EnableTorque(_config.id, enabled ? 1 : 0);
         // mclog::tagInfo(_tag, "id: {} set torque: {}", _id, enabled);
     }
 
     bool getTorqueEnabled() override
     {
+        BusLock bus_lock;
         int torque_enable = _scs_bus.ReadToqueEnable(_config.id);
         // mclog::tagInfo(_tag, "id: {} torque enable: {}", _id, torque_enable);
         return torque_enable > 0;
@@ -125,6 +139,7 @@ public:
 
     void setCurrentAngleAsZero() override
     {
+        BusLock bus_lock;
         int current_pos = _scs_bus.ReadPos(_config.id);
         if (!is_raw_pos_valid(current_pos)) {
             mclog::tagWarn(_tag, "id: {} ignore invalid zero calibration pos: {}, keep zero pos: {}", _config.id,
@@ -163,6 +178,7 @@ public:
         int mapped_velocity = map_range(velocity, 0, 1000, 0, 1023);
 
         check_mode(Mode::PWM);
+        BusLock bus_lock;
         _scs_bus.WritePWM(_config.id, mapped_velocity);
     }
 
@@ -232,6 +248,7 @@ private:
         }
         _last_stall_check_tick = now;
 
+        BusLock bus_lock;
         if (_scs_bus.FeedBack(_config.id) < 0) {
             reset_stall_detection();
             return false;
@@ -310,6 +327,7 @@ private:
         reset_stall_detection();
 
         check_mode(Mode::Position);
+        BusLock bus_lock;
         _scs_bus.WritePos(_config.id, raw_pos, 20, 0);
 
         mclog::tagWarn(_tag,
@@ -323,6 +341,7 @@ private:
             return;
         }
 
+        BusLock bus_lock;
         _scs_bus.SwitchMode(_config.id, static_cast<uint8_t>(targetMode));
         _current_mode = targetMode;
     }
