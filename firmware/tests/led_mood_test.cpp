@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstdio>
+#include <cstring>
 #include <stackchan/leds/led_mood.h>
 
 using namespace stackchan::leds;
@@ -264,6 +265,18 @@ int main()
             assert(f.led[i].r == 51 && f.led[i].g == 51 && f.led[i].b == 51);
             assert(n.led[i].r == 0 && n.led[i].g == 0 && n.led[i].b == 0);
         }
+    }
+
+    {
+        // D-098: idle ceiling 10% (25); keeps colour balance, never raises a dim frame.
+        Frame c = capFrame(renderTrack(Track::Face), kIdleLevel);
+        for (auto& x : c.led) assert(x.r == 25 && x.g == 25 && x.b == 25);
+        Frame y = capFrame(renderCue(Cue::Found, 100), kIdleLevel);
+        for (auto& x : y.led) assert(x.r <= 25 && x.g <= 25 && x.b == 0);
+        assert(y.led[0].g > 0);
+        Frame dim = renderStandby(0);
+        Frame dc = capFrame(dim, kIdleLevel);
+        assert(std::memcmp(&dc, &dim, sizeof(Frame)) == 0);
     }
 
     std::puts("led_mood_test ok");

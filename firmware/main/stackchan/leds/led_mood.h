@@ -7,6 +7,7 @@ namespace stackchan::leds {
 
 constexpr int kLedCount     = 12;
 constexpr int kStripCount   = 6;
+constexpr uint8_t kIdleLevel = 25;  // 10% of 255: ceiling for anything lit while idle (D-098)
 constexpr uint8_t kMaxLevel = 90;  // eyes are close to these; keep them soft
 
 enum class Phase : uint8_t { Idle, Listening, Thinking, Speaking, Count };
@@ -78,6 +79,9 @@ Frame renderInteract(uint32_t t_ms);
 // D-091: tracking indicator. Object lock = green, face = white, all LEDs at 20% (51/255).
 enum class Track : uint8_t { None, Face, Object };
 Frame renderTrack(Track k);
+
+// Scale a frame so its brightest channel is at most `ceiling`; dimmer frames keep their colour balance.
+Frame capFrame(Frame f, uint8_t ceiling);
 Frame renderInteract(Mood mood, uint32_t t_ms);
 // Search: yellow breathing while the robot looks for a face.
 Frame renderSearch(uint32_t t_ms);

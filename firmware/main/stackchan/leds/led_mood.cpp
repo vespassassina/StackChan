@@ -1,4 +1,5 @@
 #include "led_mood.h"
+#include <algorithm>
 #include <cmath>
 
 namespace stackchan::leds {
@@ -278,6 +279,19 @@ Frame renderTrack(Track k)
     if (k == Track::Object) return fillFrame(0, kTrackLevel, 0);
     if (k == Track::Face) return fillFrame(kTrackLevel, kTrackLevel, kTrackLevel);
     return Frame{};
+}
+
+Frame capFrame(Frame f, uint8_t ceiling)
+{
+    uint8_t peak = 0;
+    for (const auto& c : f.led) peak = std::max({peak, c.r, c.g, c.b});
+    if (peak <= ceiling) return f;
+    for (auto& c : f.led) {
+        c.r = uint8_t(c.r * ceiling / peak);
+        c.g = uint8_t(c.g * ceiling / peak);
+        c.b = uint8_t(c.b * ceiling / peak);
+    }
+    return f;
 }
 
 }  // namespace stackchan::leds

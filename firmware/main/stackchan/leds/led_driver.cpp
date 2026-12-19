@@ -109,6 +109,7 @@ void tick()
             }
             f = renderBattery(bat, now - changed_at, now);
         }
+        f = capFrame(f, kIdleLevel);  // idle lights stay at 10% (D-098)
     } else {
         const uint32_t rb    = g_rainbow_at.load();
         const uint32_t rb_ms = g_rainbow_ms.load();
