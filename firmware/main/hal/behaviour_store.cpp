@@ -3,6 +3,7 @@
 #include <stackchan/sensors/light_state.h>
 #include <stackchan/events/wake.h>
 #include <stackchan/tracking/face_tracking_service.h>
+#include <stackchan/motion/motion_modes.h>
 #include <esp_log.h>
 #include <nvs.h>
 
@@ -38,6 +39,8 @@ void load()
         stackchan::tracking::setFaceTrackingHzTenths(b.faceHzTenths);
         stackchan::events::setWaveInteract(b.waveInteract);
         stackchan::events::setIdleSnapshot(b.idleSnapshot);
+        for (int i = 0; i < stackchan::motion::kModeCount; ++i)
+            stackchan::motion::setLimit(static_cast<stackchan::motion::Mode>(i), b.limits[i]);
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
     }
     nvs_close(h);
@@ -68,6 +71,8 @@ void save()
     b.aec          = stackchan::events::aec();
     b.micSpeakDb   = stackchan::events::micSpeakDb();
     b.micSilentDb  = stackchan::events::micSilentDb();
+    for (int i = 0; i < stackchan::motion::kModeCount; ++i)
+        b.limits[i] = stackchan::motion::limitOf(static_cast<stackchan::motion::Mode>(i));
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) {
         ESP_LOGW(TAG, "cannot open NVS; settings last until reboot");

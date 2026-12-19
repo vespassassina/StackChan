@@ -67,6 +67,15 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="Mic gain the rest of the time (dB, 0 to 37)">Mic while silent (dB)</span><input type="number" id="u_mic_silent" min="0" max="37" step="1" style="width:5em"></div>
 <div class="bar"><button class="save" id="u_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="u_res"></span></div></div>
 
+<div class="card" id="mot"><h2 title="Servo limits per mode: top speed (deg/s) and acceleration (deg/s2). Higher is faster but the servos leak noise into the head pads."><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>Motion limits</h2>
+<div class="row"><div><label>Mode</label></div><div><label title="Top speed, deg/s (10 to 300)">Speed °/s</label></div><div><label title="Acceleration, deg/s2 (10 to 2000)">Accel °/s²</label></div></div>
+<div class="row"><div><span title="Standby, nothing in view">Idle</span></div><div><input type="number" id="m_idle_s" min="10" max="300" step="5" inputmode="numeric"></div><div><input type="number" id="m_idle_a" min="10" max="2000" step="10" inputmode="numeric"></div></div>
+<div class="row"><div><span title="Listening, thinking or speaking">Talk</span></div><div><input type="number" id="m_talk_s" min="10" max="300" step="5" inputmode="numeric"></div><div><input type="number" id="m_talk_a" min="10" max="2000" step="10" inputmode="numeric"></div></div>
+<div class="row"><div><span title="Following a face">Face</span></div><div><input type="number" id="m_face_s" min="10" max="300" step="5" inputmode="numeric"></div><div><input type="number" id="m_face_a" min="10" max="2000" step="10" inputmode="numeric"></div></div>
+<div class="row"><div><span title="Following a hand or object">Object</span></div><div><input type="number" id="m_object_s" min="10" max="300" step="5" inputmode="numeric"></div><div><input type="number" id="m_object_a" min="10" max="2000" step="10" inputmode="numeric"></div></div>
+<div class="row"><div><span title="Looking for a face">Search</span></div><div><input type="number" id="m_search_s" min="10" max="300" step="5" inputmode="numeric"></div><div><input type="number" id="m_search_a" min="10" max="2000" step="10" inputmode="numeric"></div></div>
+<div class="bar"><button class="save" id="m_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="m_res"></span></div></div>
+
 <div class="card" id="beh"><h2 title="Behaviour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>Behaviour</h2>
 <div class="sw"><span title="Moves by itself when idle">Standby moves</span><input type="checkbox" id="h_standby"></div>
 <div class="sw"><span title="Twice as often">Lively</span><input type="checkbox" id="h_lively"></div>
@@ -130,6 +139,7 @@ function fill(s){
   const d=s.device;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
   $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
   const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_face_hz').value=h.face_hz;
+  const m=s.motion;['idle','talk','face','object','search'].forEach(k=>{$('m_'+k+'_s').value=m[k][0];$('m_'+k+'_a').value=m[k][1]});
   const u=s.audio;$('u_vol').value=u.volume;$('u_aec').checked=u.aec;$('u_barge').checked=u.barge;['barge_gap','mic_speak','mic_silent'].forEach(k=>$('u_'+k).value=u[k]);
   const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
 }
@@ -137,6 +147,7 @@ function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
 $('n_fixed').onchange=netView;
 $('d_save').onclick=()=>act('d_save','d_res','device',{tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
 $('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,face_hz:+$('h_face_hz').value}),'saved');
+$('m_save').onclick=()=>act('m_save','m_res','motion',Object.fromEntries(['idle','talk','face','object','search'].map(k=>[k,[+$('m_'+k+'_s').value,+$('m_'+k+'_a').value]])),'saved');
 $('u_save').onclick=()=>act('u_save','u_res','audio',{volume:+$('u_vol').value,aec:$('u_aec').checked,barge:$('u_barge').checked,barge_gap:+$('u_barge_gap').value,mic_speak:+$('u_mic_speak').value,mic_silent:+$('u_mic_silent').value},'saved');
 $('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
 load();

@@ -67,11 +67,28 @@ int main()
         Behaviour old = b;
         old.idleSnapshot = false;
         std::string s22 = encodeBehaviour(old);
-        s22 = s22.substr(0, s22.rfind(';'));  // 22 fields: no idleSnapshot
+        size_t cut = 0;
+        for (int k = 0; k < 22; ++k) cut = s22.find(';', cut) + 1;
+        s22 = s22.substr(0, cut - 1);  // first 22 fields: no idleSnapshot, no limits
         expect(!decodeBehaviour(s22).idleSnapshot && decodeBehaviour(s22).waveInteract, "22 fields: idle snapshot off, rest kept");
     }
     expect(decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;0;7").bargeGapMs == 2000 && !decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000;1;1;12;25;10;1;0;7").bargeIn, "24 fields = foreign, defaults");
     b.faceTracking = false;
     expect(!decodeBehaviour(encodeBehaviour(b)).faceTracking, "face tracking round trip");
+    // Per-mode motion limits (D-105): priority, defaults, round trip, clamp, old strings.
+    using namespace stackchan::motion;
+    expect(deriveMode(true, true, true, true) == Mode::Object, "object beats all");
+    expect(deriveMode(false, true, true, true) == Mode::Face, "face beats talk");
+    expect(deriveMode(false, false, true, true) == Mode::Talk, "talk beats search");
+    expect(deriveMode(false, false, false, true) == Mode::Search, "search beats idle");
+    expect(deriveMode(false, false, false, false) == Mode::Idle, "idle");
+    Behaviour ml;
+    ml.limits[2] = {90, 400};
+    ml.limits[3] = {99999, 1};
+    auto rl = decodeBehaviour(encodeBehaviour(ml));
+    expect(rl.limits[2].speed == 90 && rl.limits[2].accel == 400, "limits round trip");
+    expect(rl.limits[3].speed == kSpeedMax && rl.limits[3].accel == kAccelMin, "limits clamp");
+    auto ol = decodeBehaviour("1;1;100;34;34;34;34;34;34;34;1;1;1;120;1;2000");
+    expect(ol.limits[2].speed == kDefaultLimits[2].speed && ol.limits[3].accel == kDefaultLimits[3].accel, "old string: default limits");
     std::cout << "ok\n";
 }

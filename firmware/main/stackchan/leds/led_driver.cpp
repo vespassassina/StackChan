@@ -65,6 +65,23 @@ void setTracking(Track k)
     g_track_at = GetHAL().millis() + 1;  // 0 means never
 }
 
+Phase phase()
+{
+    return static_cast<Phase>(g_phase.load());
+}
+
+Track freshTrack()
+{
+    const uint32_t ta = g_track_at.load();
+    if (ta == 0 || GetHAL().millis() - (ta - 1) >= 1200) return Track::None;
+    return static_cast<Track>(g_track.load());
+}
+
+bool searching()
+{
+    return g_searching.load();
+}
+
 void setSearching(bool on)
 {
     g_searching = on;

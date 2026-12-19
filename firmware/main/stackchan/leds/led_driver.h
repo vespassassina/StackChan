@@ -13,6 +13,9 @@ void setSweep(bool on);       // firmware update: white comet both sides
 void setAlarm(bool on);       // timer done: white blinks until cleared
 void setTracking(Track k);  // D-091: call every frame; shown in idle while fresh (<1.2 s)
 void setSearching(bool on);   // looking for a face: yellow pulse
+Phase phase();           // current phase (D-105: servo limits follow the mode)
+Track freshTrack();      // Face/Object while setTracking is fresh (<1.2 s), else None
+bool searching();        // looking for a face
 void tick();  // call often; renders at ~25 Hz and only writes when the frame changed
 
 }  // namespace stackchan::leds

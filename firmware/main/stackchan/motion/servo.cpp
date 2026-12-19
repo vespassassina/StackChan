@@ -5,6 +5,8 @@
  */
 #include "servo.h"
 #include <hal/hal.h>
+#include "motion_modes.h"
+#include <stackchan/leds/led_driver.h>
 
 using namespace uitk;
 
@@ -53,7 +55,12 @@ void Servo::update()
     }
     float target = _angle_anim.done() ? (float)_angle_anim.end : _angle_anim.directValue();
     if (!_angle_anim.done() || !_limiter.settled(target)) {
-        _limiter.step(target, 0.02f);
+        const auto trk  = leds::freshTrack();
+        const Mode mode = deriveMode(trk == leds::Track::Object, trk == leds::Track::Face,
+                                     leds::phase() != leds::Phase::Idle, leds::searching());
+        g_activeMode.store(static_cast<uint8_t>(mode), std::memory_order_relaxed);
+        const ModeLimit lim = limitOf(mode);
+        _limiter.step(target, 0.02f, lim.speed * 10.f, lim.accel * 10.f);  // 0.1 deg units
         set_angle_impl(static_cast<int>(lroundf(_limiter.pos)));
     }
 

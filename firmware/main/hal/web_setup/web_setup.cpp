@@ -1,5 +1,6 @@
 #include "web_setup.h"
 #include <stackchan/events/wake.h>
+#include <stackchan/motion/motion_modes.h>
 #include <stackchan/modifiers/behaviour_codec.h>
 #include "web_setup_page.h"
 #include <cJSON.h>
@@ -287,6 +288,14 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddNumberToObject(bh, "face_hz", stackchan::tracking::faceTrackingHzTenths() / 10.0);
     cJSON_AddBoolToObject(bh, "wave_interact", stackchan::events::waveInteract());
     cJSON_AddBoolToObject(bh, "idle_snapshot", stackchan::events::idleSnapshot());
+    cJSON* mo = cJSON_AddObjectToObject(o, "motion");  // D-105: per-mode servo limits
+    static const char* const kModeKeys[] = {"idle", "talk", "face", "object", "search"};
+    for (int i = 0; i < stackchan::motion::kModeCount; ++i) {
+        auto l = stackchan::motion::limitOf(static_cast<stackchan::motion::Mode>(i));
+        cJSON* e = cJSON_AddArrayToObject(mo, kModeKeys[i]);
+        cJSON_AddItemToArray(e, cJSON_CreateNumber(l.speed));
+        cJSON_AddItemToArray(e, cJSON_CreateNumber(l.accel));
+    }
     cJSON* au = cJSON_AddObjectToObject(o, "audio");  // D-052
     cJSON_AddNumberToObject(au, "volume", GetHAL().getSpeakerVolume());
     cJSON_AddBoolToObject(au, "aec", stackchan::events::aec());
@@ -455,6 +464,26 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::events::setIdleSnapshot(on("idle_snapshot"));
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
+        return okReply(req);
+    }
+    if (path == "/api/motion") {  // D-105
+        static const char* const keys[] = {"idle", "talk", "face", "object", "search"};
+        stackchan::motion::ModeLimit in[stackchan::motion::kModeCount];
+        for (int i = 0; i < stackchan::motion::kModeCount; ++i) {
+            cJSON* a = cJSON_GetObjectItem(j.get(), keys[i]);
+            if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) != 2) return err(req, "200 OK", "motion: speed and accel per mode");
+            cJSON* sp = cJSON_GetArrayItem(a, 0);
+            cJSON* ac = cJSON_GetArrayItem(a, 1);
+            if (!cJSON_IsNumber(sp) || !cJSON_IsNumber(ac)) return err(req, "200 OK", "motion: numbers only");
+            in[i] = {(int)std::lround(sp->valuedouble), (int)std::lround(ac->valuedouble)};
+            if (in[i].speed < stackchan::motion::kSpeedMin || in[i].speed > stackchan::motion::kSpeedMax)
+                return err(req, "200 OK", "speed: 10 to 300 deg/s");
+            if (in[i].accel < stackchan::motion::kAccelMin || in[i].accel > stackchan::motion::kAccelMax)
+                return err(req, "200 OK", "acceleration: 10 to 2000 deg/s2");
+        }
+        for (int i = 0; i < stackchan::motion::kModeCount; ++i)
+            stackchan::motion::setLimit(static_cast<stackchan::motion::Mode>(i), in[i]);
+        behaviour_store::save();
         return okReply(req);
     }
     if (path == "/api/audio") {  // D-052
