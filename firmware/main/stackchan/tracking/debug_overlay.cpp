@@ -8,10 +8,10 @@
 namespace stackchan::tracking::debug_overlay {
 
 namespace {
-std::atomic<bool> g_on{false};
+std::atomic<bool> g_on{true};  // debug build: on at boot
 lv_obj_t*         g_canvas = nullptr;
 alignas(4) uint16_t g_buf[kCgW * kCgH];  // RGB565, 6 KB
-constexpr int kScale = 4;                // 64x48 -> 256x192
+constexpr int kScale = 5;                // 64x48 -> 320x240, the whole screen
 
 inline uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); }
 }  // namespace
@@ -36,7 +36,7 @@ void draw(const uint8_t* rgb, bool locked, float x, float y, int hits)
         lv_obj_set_style_transform_pivot_x(g_canvas, 0, 0);
         lv_obj_set_style_transform_pivot_y(g_canvas, 0, 0);
         lv_obj_set_style_transform_scale(g_canvas, 256 * kScale, 0);
-        lv_obj_set_pos(g_canvas, 32, 24);
+        lv_obj_set_pos(g_canvas, 0, 0);
         lv_obj_add_flag(g_canvas, LV_OBJ_FLAG_FLOATING);
     }
     lv_obj_clear_flag(g_canvas, LV_OBJ_FLAG_HIDDEN);
