@@ -19,6 +19,7 @@ constexpr int     kColorMinHits      = 4;
 constexpr float   kColorWindow       = 0.45f;   // search radius around the last centroid (normalised -1..1)
 constexpr float   kColorFloodFrac    = 0.45f;   // more of the frame matching = background, not a hand
 constexpr float   kColorEma          = 0.7f ;
+constexpr int     kColorBlobGrow     = 3;  // D-104: hold when hits exceed this multiple of the seed blob
 constexpr int64_t kColorLostUs       = 2000000LL;
 constexpr int64_t kColorFloodUs      = 800000LL;
 constexpr int64_t kColorMaxFollowUs  = 12000000LL;
@@ -98,6 +99,7 @@ public:
         if (hits < kColorMinHits) {  // lost in the window: try the whole frame once
             hits = allHits; mx = ax; my = ay;
         }
+        if (hits > std::max(150, kColorBlobGrow * _seedHits)) return r;  // blob suddenly several times its seed size: background match, hold (D-104)
         if (hits >= kColorMinHits) {
             _lastHitUs = nowUs;
             _cx = mx; _cy = my;
@@ -131,6 +133,7 @@ private:
         float mx, my;
         scan(grid, -1.0f, 1.0f, -1.0f, 1.0f, hits, mx, my);
         if (hits < kColorMinHits || hits > (int)(kColorFloodFrac * kCgN)) return false;
+        _seedHits = hits;
         _locked = true; _stolen = stolen;
         _startUs = _lastHitUs = nowUs;
         _floodSinceUs = 0;
@@ -201,6 +204,7 @@ private:
     int     _Y0 = 0;
     float   _cx = 0, _cy = 0, _ex = 0, _ey = 0;
     int64_t _startUs = 0, _lastHitUs = 0, _floodSinceUs = 0, _cooldownUntil = 0;
+    int     _seedHits = 1000000;
 };
 
 }  // namespace stackchan::tracking

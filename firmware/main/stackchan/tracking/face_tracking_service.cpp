@@ -72,7 +72,6 @@ constexpr int kMinRestMs = 100;  // minimum sleep between frames so Core 1 and P
 constexpr int kHzMin     = 5;    // 0.5 Hz
 constexpr int kHzMax     = 50;   // 5.0 Hz
 constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
-static float g_colLastX = 0.0f;  // last colour offset, for edge-exit pursuit (D-103)
 constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robot
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
@@ -357,7 +356,6 @@ static void task(void*)
                 const int dp = std::clamp((int)(-col.y * 560.0f), -450, 450);
                 const float errMag = std::max(std::fabs(col.x), std::fabs(col.y));
                 const int colSpeed = std::clamp((int)(550.0f + errMag * 1000.0f), 550, 1000);
-                g_colLastX = col.x;
                 if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
                     const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
                     const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
@@ -365,6 +363,7 @@ static void task(void*)
                     stackchan::sensors::leadEyeY.store(std::clamp(-dp / 10, -16, 16), std::memory_order_relaxed);
                     mCur.moveWithSpeed(yaw, pitch, colSpeed);
                     motionGrid.notifyMoved();
+                    ESP_LOGI(TAG, "colour move off=%.2f,%.2f cur=%d,%d -> %d,%d spd=%d", col.x, col.y, curYaw, curPitch, yaw, pitch, colSpeed);
                 }
                 static int64_t lastColLog = 0, colTicks = 0;
                 ++colTicks;
@@ -373,14 +372,7 @@ static void task(void*)
                     lastColLog = now; colTicks = 0;
                 }
             } else if (colLocked) {
-                // Colour briefly lost. If it left through a frame edge, keep turning that way (D-103); else hold.
-                static int64_t lastPush = 0;
-                if (std::fabs(g_colLastX) > 0.45f && now - lastPush > 120000) {
-                    const int yaw = std::clamp(curYaw + (g_colLastX > 0 ? 400 : -400), kYawMin, kYawMax);
-                    mCur.moveWithSpeed(yaw, curPitch, 900);
-                    motionGrid.notifyMoved();
-                    lastPush = now;
-                }
+                // Colour briefly lost: hold the head (D-104 drops the D-103 edge pursuit).
             } else if (mot.active) {
                 // Direct proportional turn toward motion centroid so hand-following tracks smoothly (D-084).
                 const int dy = std::clamp((int)(mot.x * 260.0f), -250, 250);
