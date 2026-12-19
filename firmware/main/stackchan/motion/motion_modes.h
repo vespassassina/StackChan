@@ -17,7 +17,7 @@ struct ModeLimit {
 inline constexpr int kSpeedMin = 10, kSpeedMax = 300, kAccelMin = 10, kAccelMax = 2000;
 
 // Idle, talk and search keep the D-056 values (35/35): the head touch pads hear the servos.
-inline constexpr ModeLimit kDefaultLimits[kModeCount] = {{35, 35}, {35, 35}, {70, 300}, {120, 600}, {35, 35}};
+inline constexpr ModeLimit kDefaultLimits[kModeCount] = {{35, 35}, {35, 35}, {45, 150}, {120, 600}, {35, 35}};
 
 inline int clampLimit(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -32,8 +32,8 @@ inline Mode deriveMode(bool objectTrack, bool faceTrack, bool talking, bool sear
 }
 
 namespace detail {
-inline std::atomic<int> g_speed[kModeCount] = {35, 35, 70, 120, 35};
-inline std::atomic<int> g_accel[kModeCount] = {35, 35, 300, 600, 35};
+inline std::atomic<int> g_speed[kModeCount] = {35, 35, 45, 120, 35};
+inline std::atomic<int> g_accel[kModeCount] = {35, 35, 150, 600, 35};
 }  // namespace detail
 
 inline ModeLimit limitOf(Mode m)

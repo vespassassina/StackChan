@@ -44,6 +44,9 @@ private:
     uint32_t _startMs    = 0;
 };
 
+// After a glance remark opens speech, tracking keeps running for this long (D-108).
+constexpr uint32_t kGlanceKeepMs = 10000;
+
 namespace detail {
 inline std::string trimmed(const std::string& s)
 {

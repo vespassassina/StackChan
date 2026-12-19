@@ -27,6 +27,7 @@ struct Behaviour {
     int faceHzTenths = 10; // target face analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
     bool waveInteract = false;  // hand wave triggers interaction/agent notify; off = motion/curiosity only
     bool idleSnapshot = false;  // every 30 s idle: photo to the brain, a remark within 10 s opens speech (D-087)
+    bool glanceKeep = true;     // idle-snapshot talk keeps tracking on for 10 s (D-108)
     motion::ModeLimit limits[motion::kModeCount] = {motion::kDefaultLimits[0], motion::kDefaultLimits[1],
                                                     motion::kDefaultLimits[2], motion::kDefaultLimits[3],
                                                     motion::kDefaultLimits[4]};  // per-mode servo limits (D-105)
@@ -40,7 +41,7 @@ inline int clampInt(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : 
 
 inline std::string encodeBehaviour(const Behaviour& b)
 {
-    char s[320];
+    char s[340];
     snprintf(s, sizeof s, "1;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d", b.idle.enabled ? 1 : 0,
              (int)(b.idle.pace * 100.0f + 0.5f), b.idle.look, b.idle.drift, b.idle.glance, b.idle.home,
              b.idle.lookAround, b.idle.gesture, b.idle.face, b.autoDim ? 1 : 0, b.nightDim ? 1 : 0, b.quiet ? 1 : 0,
@@ -48,6 +49,7 @@ inline std::string encodeBehaviour(const Behaviour& b)
              b.micSilentDb, clampInt(b.faceHzTenths, kFaceHzTenthsMin, kFaceHzTenthsMax), b.waveInteract ? 1 : 0, b.idleSnapshot ? 1 : 0);
     std::string out = s;
     for (const auto& l : b.limits) out += ";" + std::to_string(l.speed) + ";" + std::to_string(l.accel);
+    out += b.glanceKeep ? ";1" : ";0";
     return out;
 }
 
@@ -66,7 +68,7 @@ inline Behaviour decodeBehaviour(const std::string& s)
         f.push_back((int)v);
         pos = end + 1;
     }
-    if (f.size() < 11 || f.size() > 33 || (f.size() > 23 && f.size() < 33) || f[0] != 1) return Behaviour{};
+    if (f.size() < 11 || f.size() > 34 || (f.size() > 23 && f.size() < 33) || f[0] != 1) return Behaviour{};
     auto at = [&](size_t i, int dflt) { return i < f.size() ? f[i] : dflt; };
     Behaviour b;
     b.idle.enabled    = f[1] != 0;
@@ -95,6 +97,7 @@ inline Behaviour decodeBehaviour(const std::string& s)
         b.limits[i].speed = clampInt(at(23 + 2 * i, motion::kDefaultLimits[i].speed), motion::kSpeedMin, motion::kSpeedMax);
         b.limits[i].accel = clampInt(at(24 + 2 * i, motion::kDefaultLimits[i].accel), motion::kAccelMin, motion::kAccelMax);
     }
+    b.glanceKeep = at(33, 1) != 0;
     return b;
 }
 

@@ -39,6 +39,7 @@ void load()
         stackchan::tracking::setFaceTrackingHzTenths(b.faceHzTenths);
         stackchan::events::setWaveInteract(b.waveInteract);
         stackchan::events::setIdleSnapshot(b.idleSnapshot);
+        stackchan::events::setGlanceKeep(b.glanceKeep);
         for (int i = 0; i < stackchan::motion::kModeCount; ++i)
             stackchan::motion::setLimit(static_cast<stackchan::motion::Mode>(i), b.limits[i]);
         ESP_LOGI(TAG, "loaded: standby=%d pace=%.2f autoDim=%d", b.idle.enabled, b.idle.pace, b.autoDim);
@@ -68,6 +69,7 @@ void save()
     b.faceHzTenths = stackchan::tracking::faceTrackingHzTenths();
     b.waveInteract = stackchan::events::waveInteract();
     b.idleSnapshot = stackchan::events::idleSnapshot();
+    b.glanceKeep   = stackchan::events::glanceKeep();
     b.aec          = stackchan::events::aec();
     b.micSpeakDb   = stackchan::events::micSpeakDb();
     b.micSilentDb  = stackchan::events::micSilentDb();

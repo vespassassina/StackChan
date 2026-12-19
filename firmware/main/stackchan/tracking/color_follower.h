@@ -13,8 +13,8 @@ constexpr int     kCgH               = 48;
 constexpr int     kCgN               = kCgW * kCgH;
 constexpr int     kColorMinSum       = 60;      // darker pixels have noisy chromaticity
 constexpr int     kColorMaxChan      = 245;     // blown-out pixels carry no colour
-constexpr float   kChromaTol         = 0.13f;   // |drn|+|dgn|
-constexpr int     kLumaTol           = 65;
+constexpr float   kChromaTol = 0.17f;   // |drn|+|dgn|
+constexpr int     kLumaTol = 90;
 constexpr int     kColorMinHits      = 4;
 constexpr float   kColorWindow       = 0.45f;   // search radius around the last centroid (normalised -1..1)
 constexpr float   kColorFloodFrac    = 0.45f;   // more of the frame matching = background, not a hand
@@ -22,7 +22,7 @@ constexpr float   kColorEma          = 0.7f ;
 constexpr int     kColorBlobGrow     = 3;  // D-104: hold when hits exceed this multiple of the seed blob
 constexpr int64_t kColorLostUs       = 2000000LL;
 constexpr int64_t kColorFloodUs      = 800000LL;
-constexpr int64_t kColorMaxFollowUs  = 12000000LL;
+constexpr int64_t kColorMaxFollowUs  = 60000000LL;
 constexpr int64_t kColorCooldownUs   = 5000000LL;
 
 struct ColorResult {
@@ -81,14 +81,14 @@ public:
     {
         ColorResult r;
         if (!_locked) return r;
-        if (nowUs - _startUs >= kColorMaxFollowUs) return release(nowUs, true);
+        if (nowUs - _startUs >= kColorMaxFollowUs) return release(nowUs, true, "max-follow");
 
         int allHits = 0;
         float ax, ay;
         scan(grid, -1.0f, 1.0f, -1.0f, 1.0f, allHits, ax, ay);
         if (allHits > (int)(kColorFloodFrac * kCgN)) {
             if (_floodSinceUs == 0) _floodSinceUs = nowUs;
-            if (nowUs - _floodSinceUs >= kColorFloodUs) return release(nowUs, false);
+            if (nowUs - _floodSinceUs >= kColorFloodUs) return release(nowUs, false, "flood");
             return r;  // hold, don't chase the background
         }
         _floodSinceUs = 0;
@@ -109,14 +109,17 @@ public:
             r.active = true; r.x = _ex; r.y = _ey; r.hits = hits;
             return r;
         }
-        if (nowUs - _lastHitUs >= kColorLostUs) return release(nowUs, false);
+        if (nowUs - _lastHitUs >= kColorLostUs) return release(nowUs, false, "lost");
         return r;  // briefly lost: hold
     }
 
     // External release (conversation started etc.).
-    ColorResult stop(int64_t nowUs) { return _locked ? release(nowUs, false) : ColorResult{}; }
+    ColorResult stop(int64_t nowUs) { return _locked ? release(nowUs, false, "stop") : ColorResult{}; }
+
+    const char* lastRelease() const { return _why; }
 
 private:
+    const char* _why = "";
     bool trySeed(const uint8_t grid[kCgN * 3], int cx, int cy, int64_t nowUs, bool stolen)
     {
         float sr = 0, sg = 0, sy2 = 0;
@@ -141,8 +144,9 @@ private:
         return true;
     }
 
-    ColorResult release(int64_t nowUs, bool cooldown)
+    ColorResult release(int64_t nowUs, bool cooldown, const char* why)
     {
+        _why = why;
         ColorResult r;
         r.returnToFace = _stolen;
         _locked = false; _stolen = false;

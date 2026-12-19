@@ -30,6 +30,9 @@ void setWaveInteract(bool on);
 bool waveInteract();
 void setIdleSnapshot(bool on);  // every 30 s idle: photo to the brain, a remark within 10 s opens speech (D-087)
 bool idleSnapshot();
+void setGlanceKeep(bool on);  // idle-snapshot talk keeps tracking on for 10 s (D-108)
+bool glanceKeep();
+bool glanceTrackingActive();  // true during that 10 s
 void onPet();       // stroked or held: dark-pink glow
 void startAlarm();  // timer done
 void stopAlarm();

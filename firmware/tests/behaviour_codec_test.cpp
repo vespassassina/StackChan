@@ -60,6 +60,9 @@ int main()
     expect(old20.faceHzTenths == kFaceHzTenthsDefault && !old20.waveInteract, "20 fields: face rate 1.0 Hz, wave interact off");
     b.waveInteract = true;
     expect(decodeBehaviour(encodeBehaviour(b)).waveInteract, "waveInteract round trip");
+    expect(decodeBehaviour(encodeBehaviour(b)).glanceKeep, "glanceKeep defaults on");
+    { Behaviour g; g.glanceKeep = false; expect(!decodeBehaviour(encodeBehaviour(g)).glanceKeep, "glanceKeep off round trip"); }
+    { std::string old = encodeBehaviour(b); old = old.substr(0, old.rfind(';')); expect(decodeBehaviour(old).glanceKeep, "33 fields (pre D-108): glanceKeep on"); }
     expect(!decodeBehaviour(encodeBehaviour(b)).idleSnapshot, "idleSnapshot defaults off");
     b.idleSnapshot = true;
     expect(decodeBehaviour(encodeBehaviour(b)).idleSnapshot, "idleSnapshot round trip");

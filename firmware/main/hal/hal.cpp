@@ -408,6 +408,16 @@ static std::atomic<bool> g_idleSnapshot{false};
 void setIdleSnapshot(bool on) { g_idleSnapshot.store(on, std::memory_order_relaxed); }
 bool idleSnapshot() { return g_idleSnapshot.load(std::memory_order_relaxed); }
 
+static std::atomic<bool> g_glanceKeep{true};
+static std::atomic<uint32_t> g_glanceUntil{0};
+void setGlanceKeep(bool on) { g_glanceKeep.store(on, std::memory_order_relaxed); }
+bool glanceKeep() { return g_glanceKeep.load(std::memory_order_relaxed); }
+bool glanceTrackingActive()
+{
+    const uint32_t until = g_glanceUntil.load(std::memory_order_relaxed);
+    return g_glanceKeep.load(std::memory_order_relaxed) && until != 0 && (int32_t)(until - GetHAL().millis()) > 0;
+}
+
 static std::atomic<bool> g_waveInteract{false};
 void setWaveInteract(bool on) { g_waveInteract.store(on, std::memory_order_relaxed); }
 bool waveInteract() { return g_waveInteract.load(std::memory_order_relaxed); }
@@ -482,6 +492,7 @@ static void idleSnapshotTick(bool idle, uint32_t nowMs)
             trace("glance", "no longer idle");
         } else {
             trace("glance", "remark");
+            g_glanceUntil.store(nowMs + kGlanceKeepMs, std::memory_order_relaxed);
             notifyOrQueue("glance", ("You just glanced at the room and saw: " + remark + " Say a short, natural remark about it.").c_str());
             greet();
         }

@@ -11,33 +11,30 @@ struct ScanPose {
     int pitch;
 };
 
-// Two full passes, left to right: first at eye height, then lower. Each pass: swing to the
-// left stop, then sweep to the right stop at a steady rate. The tracker notes every face seen
-// on the sweep and, at the end, turns to the nearest (largest) one.
-constexpr int kScanLeft      = -600;
-constexpr int kScanRight     = 600;
-constexpr int kScanPitches[] = {450};
-constexpr int kScanPasses    = sizeof(kScanPitches) / sizeof(kScanPitches[0]);
-constexpr int kScanRepoMs    = 3000;  // swing to the left stop, gently (D-055)
-constexpr int kScanSweepMs   = 4500;  // the left to right sweep (about 27 deg/s, D-055)
-constexpr int kScanPassMs    = kScanRepoMs + kScanSweepMs;
-constexpr int kScanSpeed     = 200;   // servo speed for the other moves (tracking uses 300)
+// D-109: people usually sit 45 deg to the left or right of the robot, a bit above it. The search
+// visits those two spots, left then right, and looks for a face at each. No face: the caller
+// ends the search and idle motion takes over. Faces count only in the last kScanLookMs of a stop,
+// when the head has arrived.
+struct ScanStop {
+    int yaw;
+    int pitch;
+};
+constexpr ScanStop kScanStops[] = {{-450, 750}, {450, 750}};
+constexpr int kScanStopCount    = sizeof(kScanStops) / sizeof(kScanStops[0]);
+constexpr int kScanStopMs       = 5500;  // travel at the search speed (35 deg/s) plus the look
+constexpr int kScanLookMs       = 2200;  // the look at the end of each stop
+constexpr int kScanSpeed        = 200;   // servo speed for the other moves (tracking uses 300)
 
-// Returns false once the scan is over. sweeping: faces count only while the head moves left to right.
+// Returns false once the scan is over. sweeping: true while the head is at a stop and looking.
 inline bool scanPoseAt(int elapsedMs, ScanPose& out, bool* sweeping = nullptr)
 {
     if (elapsedMs < 0) return false;
-    const int pass = elapsedMs / kScanPassMs;
-    if (pass >= kScanPasses) return false;
-    const int t = elapsedMs % kScanPassMs;
-    out.pitch   = kScanPitches[pass];
-    if (t < kScanRepoMs) {
-        out.yaw = kScanLeft;
-        if (sweeping) *sweeping = false;
-    } else {
-        out.yaw = kScanLeft + (kScanRight - kScanLeft) * (t - kScanRepoMs) / kScanSweepMs;
-        if (sweeping) *sweeping = true;
-    }
+    const int stop = elapsedMs / kScanStopMs;
+    if (stop >= kScanStopCount) return false;
+    const int t = elapsedMs % kScanStopMs;
+    out.yaw     = kScanStops[stop].yaw;
+    out.pitch   = kScanStops[stop].pitch;
+    if (sweeping) *sweeping = t >= kScanStopMs - kScanLookMs;
     return true;
 }
 

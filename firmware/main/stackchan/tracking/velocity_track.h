@@ -9,8 +9,8 @@
 namespace stackchan::tracking {
 
 constexpr float   kVelDeadZone   = 0.06f;      // offset below this (of half the view) = on target
-constexpr float   kVelYawGain    = 1000.0f;    // 0.1 deg/s per unit offset
-constexpr float   kVelPitchGain  = 600.0f;
+constexpr float   kVelYawGain = 420.0f;    // 0.1 deg/s per unit offset
+constexpr float   kVelPitchGain = 250.0f;
 constexpr float   kVelMax        = 1200.0f;    // matches the object-mode speed limit (120 deg/s)
 constexpr float   kVelLookahead  = 0.20f;      // s: how far ahead of the head the target sits
 constexpr int64_t kVelFadeUs     = 250000LL;   // velocity fades to zero this long after the last frame

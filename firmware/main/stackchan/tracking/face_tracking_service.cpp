@@ -15,6 +15,7 @@
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
 #include <stackchan/leds/led_driver.h>
+#include <stackchan/events/wake.h>
 #include <stackchan/motion/motion_modes.h>
 #include <human_face_detect.hpp>
 #include <driver/i2c_master.h>
@@ -76,8 +77,19 @@ static void velTick(void*)
     }
     if (!t.active) return;
     auto& m = GetStackChan().motion();
-    m.moveWithSpeed(std::clamp(m.getCurrentYawAngle() + t.dYaw, -1280, 1280),
-                    std::clamp(m.getCurrentPitchAngle() + t.dPitch, 30, 870), 1000);
+    // D-107: moveWithSpeed restarts the spring from rest every call, so a small delta never builds speed
+    // (head stood still). drive() sets the limiter target directly; the target is far ahead, the mode
+    // limits (accel/speed) give the velocity, and a zero velocity brakes the head.
+    constexpr int kAhead = 4;
+    const int ty = std::clamp(m.getCurrentYawAngle() + t.dYaw * kAhead, -1280, 1280);
+    const int tp = std::clamp(m.getCurrentPitchAngle() + t.dPitch * kAhead, 30, 870);
+    static int64_t lastLog = 0;
+    const int64_t nowUs = esp_timer_get_time();
+    if (nowUs - lastLog > 500000) {
+        lastLog = nowUs;
+        ESP_LOGI("vel", "cur=%d,%d d=%d,%d -> %d,%d", m.getCurrentYawAngle(), m.getCurrentPitchAngle(), t.dYaw, t.dPitch, ty, tp);
+    }
+    m.drive(ty, tp);
 }
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
 static std::atomic<int> g_hzTenths{10};        // target analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
@@ -88,6 +100,7 @@ static std::atomic<float> g_ex{0}, g_ey{0};
 
 constexpr int kW         = 320;
 constexpr int kH         = 240;
+constexpr int kSeedPs = 40;      // D-107: arm a colour lock from ~8 cm (raw ps; idle noise 5..12, 3 cm ~100)
 constexpr int kMinRestMs = 100;  // minimum sleep between frames so Core 1 and PSRAM get breathing room
 constexpr int kHzMin     = 5;    // 0.5 Hz
 constexpr int kHzMax     = 50;   // 5.0 Hz
@@ -96,7 +109,7 @@ constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robo
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
 constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xa8;
-constexpr uint8_t kContrastReg = 0xb3, kContrast = 0x48;
+constexpr uint8_t kContrastReg = 0xb3, kContrast = 0x58;
 
 // The esp_cam_sensor GC0308 driver exposes no exposure control and leaves the
 // frame ~3x too dark for the detector. Write the AEC luma target and contrast
@@ -120,6 +133,32 @@ static void tuneGc0308()
     }
     i2c_master_bus_rm_device(dev);
     ESP_LOGI(TAG, "gc0308 tuned: aec target 0x%02x contrast 0x%02x", kAecTarget, kContrast);
+}
+
+// D-107: freeze auto white balance while a colour lock is held, so the seeded hue cannot drift as the
+// object fills the frame. GC0308 reg 0x22 (page 0) bit 1 = AWB enable; read-modify-write keeps AEC/AGC.
+static void setGc0308Awb(bool on)
+{
+    auto bus = hal_bridge::board_get_i2c_bus();
+    if (!bus) return;
+    i2c_device_config_t cfg = {};
+    cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+    cfg.device_address  = 0x21;
+    cfg.scl_speed_hz    = 100000;
+    i2c_master_dev_handle_t dev = nullptr;
+    if (i2c_master_bus_add_device(bus, &cfg, &dev) != ESP_OK) { ESP_LOGW(TAG, "awb: cannot add device"); return; }
+    const uint8_t page[2] = {0xfe, 0x00};
+    const uint8_t reg = 0x22;
+    uint8_t v = 0;
+    if (i2c_master_transmit(dev, page, 2, 50) == ESP_OK && i2c_master_transmit_receive(dev, &reg, 1, &v, 1, 50) == ESP_OK) {
+        const uint8_t nv = on ? (v | 0x02) : (v & ~0x02);
+        const uint8_t w[2] = {reg, nv};
+        const bool ok = i2c_master_transmit(dev, w, 2, 50) == ESP_OK;
+        ESP_LOGI(TAG, "awb %s: reg22 0x%02x -> 0x%02x%s", on ? "on" : "locked", v, nv, ok ? "" : " WRITE FAILED");
+    } else {
+        ESP_LOGW(TAG, "awb: reg22 read failed");
+    }
+    i2c_master_bus_rm_device(dev);
 }
 
 static void task(void*)
@@ -183,7 +222,7 @@ static void task(void*)
                 vTaskDelay(pdMS_TO_TICKS(std::min(left, 100)));
             if (!g_run) break;
             // Pause CNN inference while speaking so Opus decode + AFE have full Core 1 & PSRAM bandwidth (D-078).
-            if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking) {
+            if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking && !stackchan::events::glanceTrackingActive()) {
                 sleepMs = 150;
                 continue;
             }
@@ -254,6 +293,8 @@ static void task(void*)
                 }
                 const Filtered fl = filter.update(det);
                 if (fl.seen) { ex = fl.x; ey = fl.y; seen = true; }
+                // A hand in front of the lens reads as a face. Near proximity = an object, not a face.
+                if (seen && (stackchan::sensors::proxNear.load() || stackchan::sensors::proxRaw.load() >= kSeedPs)) { seen = false; ex = 0; ey = 0; }
                 // Face left toward an edge: keep turning that way for a few frames.
                 coast = fl.coast;
                 if (coast) { ex = fl.x; ey = fl.y; }
@@ -301,7 +342,7 @@ static void task(void*)
             // Idle motion would pull the head away from the face or the scan.
             // Hold the head still for a while after the face drops out, and for the whole
             // interaction: no idle drift away from the user.
-            const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle;
+            const bool interacting = Application::GetInstance().GetDeviceState() != kDeviceStateIdle && !stackchan::events::glanceTrackingActive();  // D-108
             auto& mCur             = GetStackChan().motion();
             const int curYaw       = mCur.getCurrentYawAngle();
             const int curPitch     = mCur.getCurrentPitchAngle();
@@ -317,18 +358,36 @@ static void task(void*)
                 col = colorFollower.stop(now);
             } else if (canTrack && !colorFollower.locked()) {
                 bool ok = false;
-                if (prox && !wasProx) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
+                if (prox || stackchan::sensors::proxRaw.load() >= kSeedPs) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
                 if (ok) ESP_LOGI(TAG, "colour lock (stolen=%d)", (int)seen);
             }
             wasProx = prox;
             // D-092: a face in view wins; the colour lock holds only while the object is still near.
-            if (colorFollower.locked() && seen && !prox) col = colorFollower.stop(now);
+            if (colorFollower.locked() && seen && !prox) { col = colorFollower.stop(now); ESP_LOGI(TAG, "colour release (face seen, prox off)"); }
             if (colorFollower.locked()) {
                 col = colorFollower.update(colorGrid, now);
-                if (!colorFollower.locked()) ESP_LOGI(TAG, "colour release (return=%d)", (int)col.returnToFace);
+                if (!colorFollower.locked()) ESP_LOGI(TAG, "colour release (%s, return=%d)", colorFollower.lastRelease(), (int)col.returnToFace);
             }
             const bool colLocked   = colorFollower.locked();
-            debug_overlay::draw(colorGrid, colLocked, col.x, col.y, col.hits);
+            {   // D-107: AWB follows the colour lock edge
+                static bool awbFrozen = false;
+                if (colLocked != awbFrozen) { setGc0308Awb(!colLocked); awbFrozen = colLocked; }
+            }
+            {   // 2 s timing log: where does the loop time go
+                static int64_t lastT = 0; static int nf = 0;
+                ++nf;
+                if (now - lastT > 2000000) {
+                    ESP_LOGI(TAG, "loop fps=%.1f prox=%d seen=%d colLocked=%d", nf * 1e6f / (float)(now - lastT), (int)prox, (int)seen, (int)colLocked);
+                    lastT = now; nf = 0;
+                }
+            }
+            {
+                static int64_t lastDrawUs = 0;
+                const int loopMs = lastDrawUs ? (int)((now - lastDrawUs) / 1000) : 0;
+                lastDrawUs = now;
+                const bool faceLock = !colLocked && (seen || coast);
+                debug_overlay::draw(colorGrid, colLocked, faceLock, colLocked ? col.x : ex, colLocked ? col.y : ey, prox, loopMs);
+            }
             if (!colLocked) { std::lock_guard<std::mutex> lk(g_velMu); g_vel.clear(); }
             const bool motControl  = mot.active || mot.steal || colLocked;
             // D-091: LED tracking indicator. Object (colour lock or motion) wins over face.
@@ -461,7 +520,7 @@ static void task(void*)
             if (runCnn) nextCnnAt = frameStart + (int64_t)cnnPeriodMs * 1000LL;
             // Run cheap 16x12 MotionGrid luma diff at ~6.5 Hz (150 ms) while actively chasing motion,
             // and ~3 Hz (330 ms) otherwise, with zero extra CNN cost (D-083, D-084).
-            const int lumaPeriodMs = colLocked ? 50 : ((motControl || prox) ? 150 : 330);
+            const int lumaPeriodMs = colLocked ? 50 : (debug_overlay::enabled() ? 100 : ((motControl || prox) ? 150 : 330));
             const int targetMs     = std::min(cnnPeriodMs, lumaPeriodMs);
             const int spentMs      = (int)((esp_timer_get_time() - frameStart) / 1000);
             sleepMs                = std::max(colLocked ? 30 : kMinRestMs, targetMs - spentMs);

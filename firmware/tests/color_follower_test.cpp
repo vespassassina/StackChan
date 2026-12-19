@@ -122,7 +122,7 @@ static void testMaxFollowAndCooldown()
     fill(g, 100, 100, 100); blob(g, 28, 20);
     CHECK(f.seed(g, 0.0f, 0.0f, 0, true));
     int64_t t = 0; bool ret = false;
-    while (f.locked() && t < 20000 * kMs) { t += 125 * kMs; ret |= f.update(g, t).returnToFace; }
+    while (f.locked() && t < 80000 * kMs) { t += 125 * kMs; ret |= f.update(g, t).returnToFace; }
     CHECK(!f.locked());
     CHECK(t >= kColorMaxFollowUs / 1 - 200 * kMs && t <= kColorMaxFollowUs + 300 * kMs);
     CHECK(ret);

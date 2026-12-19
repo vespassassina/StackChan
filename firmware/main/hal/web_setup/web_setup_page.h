@@ -88,6 +88,7 @@ button:disabled{opacity:.5}
 <div class="sw"><span title="Target face analysis rate (0.5 to 5 Hz). Lower leaves more CPU and PSRAM bandwidth for audio.">Face rate (Hz)</span><input type="number" id="h_face_hz" min="0.5" max="5" step="0.5" style="width:5em"></div>
 <div class="sw"><span title="Hand wave notifies the agent / ends quiet mode. Off uses motion tracking and close-object curiosity instead (alarms still stop).">Wave triggers interaction</span><input type="checkbox" id="h_wave_interact"></div>
 <div class="sw"><span title="Every 30 s while idle the robot takes a photo and asks the brain. A remark back within 10 s opens speech mode. Off by default.">Idle snapshot</span><input type="checkbox" id="h_idle_snapshot"></div>
+<div class="sw"><span title="After an idle-snapshot remark opens speech, tracking keeps running for 10 s instead of pausing. On by default.">Keep tracking in glance talk</span><input type="checkbox" id="h_glance_keep"></div>
 <div class="sw"><span title="Show the colour tracker camera view on the screen. Off at every boot.">Tracking view</span><input type="checkbox" id="h_debug_view"></div>
 <div class="bar"><button class="save" id="h_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="h_res"></span></div></div>
 
@@ -139,7 +140,7 @@ let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brigh
 function fill(s){
   const d=s.device;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;
   $('d_tz').innerHTML=d.tz_list.map(t=>'<option value="'+t[1]+'">'+t[0]+'</option>').join('');$('d_tz').value=d.tz;
-  const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot','debug_view'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_face_hz').value=h.face_hz;
+  const h=s.behaviour;['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot','glance_keep','debug_view'].forEach(k=>$('h_'+k).checked=h[k]);$('h_quiet_secs').value=h.quiet_secs;$('h_face_hz').value=h.face_hz;
   const m=s.motion;['idle','talk','face','object','search'].forEach(k=>{$('m_'+k+'_s').value=m[k][0];$('m_'+k+'_a').value=m[k][1]});
   const u=s.audio;$('u_vol').value=u.volume;$('u_aec').checked=u.aec;$('u_barge').checked=u.barge;['barge_gap','mic_speak','mic_silent'].forEach(k=>$('u_'+k).value=u[k]);
   const n=s.net;$('n_fixed').checked=n.fixed;['ip','mask','gw','dns'].forEach(k=>$('n_'+k).value=n[k]);netView();
@@ -147,7 +148,7 @@ function fill(s){
 function netView(){$('n_f').style.display=$('n_fixed').checked?'':'none'}
 $('n_fixed').onchange=netView;
 $('d_save').onclick=()=>act('d_save','d_res','device',{tz:$('d_tz').value,idle_min:+$('d_idle').value,charge_off:$('d_chg').checked},'saved');
-$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot','debug_view'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,face_hz:+$('h_face_hz').value}),'saved');
+$('h_save').onclick=()=>act('h_save','h_res','behaviour',Object.assign(Object.fromEntries(['standby','lively','dim','night','quiet','subs','face','wave_interact','idle_snapshot','glance_keep','debug_view'].map(k=>[k,$('h_'+k).checked])),{quiet_secs:+$('h_quiet_secs').value,face_hz:+$('h_face_hz').value}),'saved');
 $('m_save').onclick=()=>act('m_save','m_res','motion',Object.fromEntries(['idle','talk','face','object','search'].map(k=>[k,[+$('m_'+k+'_s').value,+$('m_'+k+'_a').value]])),'saved');
 $('u_save').onclick=()=>act('u_save','u_res','audio',{volume:+$('u_vol').value,aec:$('u_aec').checked,barge:$('u_barge').checked,barge_gap:+$('u_barge_gap').value,mic_speak:+$('u_mic_speak').value,mic_silent:+$('u_mic_silent').value},'saved');
 $('n_save').onclick=()=>act('n_save','n_res','net',{fixed:$('n_fixed').checked,ip:$('n_ip').value.trim(),mask:$('n_mask').value.trim(),gw:$('n_gw').value.trim(),dns:$('n_dns').value.trim()},'saved, the address may change');
