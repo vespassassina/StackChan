@@ -224,3 +224,8 @@ add_executable(idle_snapshot_test idle_snapshot_test.cpp)
 target_include_directories(idle_snapshot_test PRIVATE ../main)
 target_compile_features(idle_snapshot_test PRIVATE cxx_std_17)
 add_test(NAME idle_snapshot_test COMMAND $<TARGET_FILE:idle_snapshot_test>)
+
+add_executable(velocity_track_test velocity_track_test.cpp)
+target_include_directories(velocity_track_test PRIVATE ../main)
+target_compile_features(velocity_track_test PRIVATE cxx_std_17)
+add_test(NAME velocity_track_test COMMAND $<TARGET_FILE:velocity_track_test>)

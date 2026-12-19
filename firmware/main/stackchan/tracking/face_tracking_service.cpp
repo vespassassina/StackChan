@@ -7,12 +7,15 @@
 #include "frame_convert.h"
 #include "motion_grid.h"
 #include "color_follower.h"
+#include "velocity_track.h"
+#include "debug_overlay.h"
 #include "scan_plan.h"
 #include "glance_plan.h"
 #include <application.h>
 #include "../../hal/board/hal_bridge.h"
 #include <stackchan/stackchan.h>
 #include <stackchan/leds/led_driver.h>
+#include <stackchan/motion/motion_modes.h>
 #include <human_face_detect.hpp>
 #include <driver/i2c_master.h>
 #include <esp_heap_caps.h>
@@ -22,6 +25,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <atomic>
+#include <mutex>
 #include <algorithm>
 
 namespace stackchan::tracking {
@@ -58,6 +62,22 @@ static void scanTick(void*)
         pitch.step((float)p.pitch, dt);
         m.drive((int)yaw.pos, (int)pitch.pos);
     }
+}
+// D-106: velocity tracker. The camera loop sets a velocity per frame; this timer keeps the head moving at it between frames.
+static VelocityTrack g_vel;
+static std::mutex g_velMu;
+static void velTick(void*)
+{
+    if (g_scanStart.load()) return;  // a scan owns the head
+    VelTarget t;
+    {
+        std::lock_guard<std::mutex> lk(g_velMu);
+        t = g_vel.target(esp_timer_get_time());
+    }
+    if (!t.active) return;
+    auto& m = GetStackChan().motion();
+    m.moveWithSpeed(std::clamp(m.getCurrentYawAngle() + t.dYaw, -1280, 1280),
+                    std::clamp(m.getCurrentPitchAngle() + t.dPitch, 30, 870), 1000);
 }
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
 static std::atomic<int> g_hzTenths{10};        // target analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
@@ -120,6 +140,11 @@ static void task(void*)
         ta.callback = scanTick;
         ta.name     = "scan_move";
         if (esp_timer_create(&ta, &scanTimer) == ESP_OK) esp_timer_start_periodic(scanTimer, 50000);
+        esp_timer_handle_t velTimer = nullptr;
+        esp_timer_create_args_t tv = {};
+        tv.callback = velTick;
+        tv.name     = "vel_move";
+        if (esp_timer_create(&tv, &velTimer) == ESP_OK) esp_timer_start_periodic(velTimer, 40000);
     }
     {
         HumanFaceDetect detector;
@@ -269,7 +294,7 @@ static void task(void*)
             if (seen) lastSeenAt = now;
             if (seen && !wasSeen && now - lastFlashAt > 4000000) {  // log without distracting LED flash (D-074)
                 lastFlashAt = now;
-                ESP_LOGI(TAG, "face found");
+                ESP_LOGI(TAG, "face found score=%.2f size=%.2f edge=%d off=%.2f,%.2f colLocked=%d", det.score, det.size, (int)det.edge, ex, ey, (int)colorFollower.locked());
             }
             wasSeen = seen;
             stackchan::leds::setSearching(searching);
@@ -303,10 +328,14 @@ static void task(void*)
                 if (!colorFollower.locked()) ESP_LOGI(TAG, "colour release (return=%d)", (int)col.returnToFace);
             }
             const bool colLocked   = colorFollower.locked();
+            debug_overlay::draw(colorGrid, colLocked, col.x, col.y, col.hits);
+            if (!colLocked) { std::lock_guard<std::mutex> lk(g_velMu); g_vel.clear(); }
             const bool motControl  = mot.active || mot.steal || colLocked;
             // D-091: LED tracking indicator. Object (colour lock or motion) wins over face.
-            if (seen || coast) stackchan::leds::setTracking(stackchan::leds::Track::Face);  // face wins (D-092)
-            else if (colLocked || mot.active) stackchan::leds::setTracking(stackchan::leds::Track::Object);
+            // D-106: the LED shows what steers the head. A colour lock (object held near) steers it, so green.
+            if (colLocked) stackchan::leds::setTracking(stackchan::leds::Track::Object);
+            else if (seen || coast) stackchan::leds::setTracking(stackchan::leds::Track::Face);  // face wins (D-092)
+            else if (mot.active) stackchan::leds::setTracking(stackchan::leds::Track::Object);
             if (seen || mot.active) {
                 stackchan::sensors::lastInterestingMs.store((uint32_t)(now / 1000), std::memory_order_relaxed);
             }
@@ -349,22 +378,16 @@ static void task(void*)
                     }
                 }
             } else if (col.active) {
-                // The camera delivers ~8 frames/s, so aim past the blob and glide at a speed matched to the error:
-                // the head keeps moving between frames instead of jerking per frame (field report: stuttery).
-                // D-103: bigger lead and a higher speed floor so a fast hand is caught (field report: far too slow).
-                const int dy = std::clamp((int)(col.x * 1100.0f), -900, 900);
-                const int dp = std::clamp((int)(-col.y * 560.0f), -450, 450);
-                const float errMag = std::max(std::fabs(col.x), std::fabs(col.y));
-                const int colSpeed = std::clamp((int)(550.0f + errMag * 1000.0f), 550, 1000);
-                if (std::abs(dy) >= 20 || std::abs(dp) >= 20) {
-                    const int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
-                    const int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
-                    stackchan::sensors::leadEyeX.store(std::clamp(dy / 10, -24, 24), std::memory_order_relaxed);
-                    stackchan::sensors::leadEyeY.store(std::clamp(-dp / 10, -16, 16), std::memory_order_relaxed);
-                    mCur.moveWithSpeed(yaw, pitch, colSpeed);
-                    motionGrid.notifyMoved();
-                    ESP_LOGI(TAG, "colour move off=%.2f,%.2f cur=%d,%d -> %d,%d spd=%d", col.x, col.y, curYaw, curPitch, yaw, pitch, colSpeed);
+                // D-106: velocity control. Each camera frame (~8/s, ~150 ms old) sets a head velocity proportional to the
+                // offset; velTick keeps the head moving at it between frames. Replaces the per-frame "cur + lead" jump (D-103).
+                {
+                    std::lock_guard<std::mutex> lk(g_velMu);
+                    g_vel.set(col.x, col.y, now);
                 }
+                stackchan::sensors::leadEyeX.store(std::clamp((int)(col.x * 20.0f), -24, 24), std::memory_order_relaxed);
+                stackchan::sensors::leadEyeY.store(std::clamp((int)(col.y * 10.0f), -16, 16), std::memory_order_relaxed);
+                motionGrid.notifyMoved();
+                ESP_LOGI(TAG, "colour vel off=%.2f,%.2f cur=%d,%d mode=%d", col.x, col.y, curYaw, curPitch, (int)stackchan::motion::g_activeMode.load());
                 static int64_t lastColLog = 0, colTicks = 0;
                 ++colTicks;
                 if (now - lastColLog > 1000000) {  // 1 Hz: tick rate and blob size, to tune range and smoothness

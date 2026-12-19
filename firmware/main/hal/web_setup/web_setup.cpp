@@ -32,6 +32,7 @@
 #include <mutex>
 #include <stackchan/pairing/pairing_store.h>
 #include <stackchan/websetup/web_setup_core.h>
+#include <stackchan/tracking/debug_overlay.h>
 
 namespace web_setup {
 namespace {
@@ -288,6 +289,7 @@ esp_err_t stateHandler(httpd_req_t* req)
     cJSON_AddNumberToObject(bh, "face_hz", stackchan::tracking::faceTrackingHzTenths() / 10.0);
     cJSON_AddBoolToObject(bh, "wave_interact", stackchan::events::waveInteract());
     cJSON_AddBoolToObject(bh, "idle_snapshot", stackchan::events::idleSnapshot());
+    cJSON_AddBoolToObject(bh, "debug_view", stackchan::tracking::debug_overlay::enabled());
     cJSON* mo = cJSON_AddObjectToObject(o, "motion");  // D-105: per-mode servo limits
     static const char* const kModeKeys[] = {"idle", "talk", "face", "object", "search"};
     for (int i = 0; i < stackchan::motion::kModeCount; ++i) {
@@ -462,6 +464,7 @@ esp_err_t postHandler(httpd_req_t* req)
         stackchan::tracking::setFaceTrackingHzTenths(hzTenths);
         stackchan::events::setWaveInteract(on("wave_interact"));
         stackchan::events::setIdleSnapshot(on("idle_snapshot"));
+        stackchan::tracking::debug_overlay::setEnabled(on("debug_view"));  // D-106: runtime only, off at boot
         behaviour_store::save();
         hal_bridge::set_subtitles(on("subs"));
         return okReply(req);
