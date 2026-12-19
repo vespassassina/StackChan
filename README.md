@@ -119,6 +119,12 @@ kept short to save the agent's context.
 - Optional idle snapshot, off by default (v0.4.6).
 - Idle face resets to neutral after 3 s; a hand near the face shows a happy face, not an angry one (v0.4.6).
 - Setup never auto dims the screen while you are in it.
+- Tracking LEDs: green for an object, white for a face; a face always wins over an object.
+- Head pads more sensitive, with a ghost-touch guard and a 10 s ignore window after boot while they calibrate.
+- Listening restarts after every reply; idle LEDs at 10 %.
+- Head speed 1000; the voice codec runs at 60 kbps for clearer speech.
+- MCP tools are listed by importance, settings last, so a single page of the tool list holds the useful ones.
+- Servo bus access is serialised with a mutex: position reads no longer collide between tasks (94 failed reads in 40 s before, 1 after) (v0.4.16).
 
 ### Removed
 - Stock dance, ezdata, espnow and app-center apps, and the vendor OTA prompt.
@@ -128,7 +134,7 @@ kept short to save the agent's context.
 ## What is verified
 - **Host tests** (pure logic: gestures, touch, LEDs, night schedule, sleep
   memo, behaviour codec, tracking filter, servo limits, double-talk gate):
-  30 of 30 pass.
+  37 of 37 pass (last run before v0.4.15).
 - **On the robot, over the network:** Local API auth, lockout, tool calls,
   sleep and wake, standby settings. Barge-in over 10 long replies: no
   self-interrupts.
