@@ -131,6 +131,60 @@ kept short to save the agent's context.
 - Head turn toward the voice: this board's second mic channel is an echo
   reference, so direction cannot be measured.
 
+## Guide: signals, emotions, pictures, web setup
+
+### LED meaning
+
+| What you see | Meaning |
+|---|---|
+| All 12 green | Tracking an object (colour lock or motion lock) |
+| All 12 white | A face is seen, or the robot is coasting on one |
+| Blue pulse, moving colours | A conversation; colour and motion follow the phase and the emotion |
+| White comet | Firmware update running |
+| Low-battery pulse, error | Always allowed |
+| Alarm, cue, notification | Allowed 07:00 to 21:00 only |
+| Off | Idle and nothing to say |
+
+- A face always wins over an object. Objects count only when the proximity sensor reads near.
+- The tracking colour holds for 1.2 s after the last detection, so brief drop-outs do not flicker.
+- Idle priority: rainbow, alarm, cue, tracking, battery. Tracking is not shown during a conversation or at night.
+- Idle brightness is capped at 10 % (25 of 255). Conversation LEDs stay at 90/255.
+
+### Emotions
+
+The brain sets them with `self.robot.set_emotion`: `neutral`, `happy`, `angry`, `sad`, `doubt`, `sleepy`, `worried`, `thinking`, `scared`, `cool`, `nerdy`, `inquisitive`, `unsatisfied`, `stressed`, `straining` (alias `pushing_hard`). Each changes the face. The LED mood follows the emotion.
+
+### Picture uploading (idle snapshot)
+
+Optional. **Off by default.** Turn it on in web setup (Behaviour, Idle snapshot).
+
+1. The robot is idle for 30 s: not quiet, not asleep, not in settings.
+2. It takes one photo. The photo is not shown on the screen.
+3. It sends the photo to the brain at `<brain host:port>/xiaozhi/v1/vision`. Host and port come from the saved OTA address. A URL the brain announces overrides it and is saved.
+4. The brain finds the robot by its MAC (`Device-Id`). No token is needed.
+5. A remark back within 10 s opens speech mode, and the agent gets it as a note. `NOTHING`, an error or a late reply keeps the robot idle.
+
+The camera tool `self.camera.take_photo` also exists (xiaozhi built-in). Spec: `docs/specs/idle-snapshot.md`. Where the brain stores the photos is brain-side and not covered here.
+
+### Using the web setup
+
+1. On the robot: Setup, Wi-Fi, Web setup. The screen shows a QR code.
+2. Scan it with a phone on the same Wi-Fi. The link is `http://<robot ip>/?k=<key>`. The server listens on port 80 and runs only while that screen is open.
+3. The key is kept, so the link stays the same from visit to visit.
+4. Three wrong keys lock it and drop the key. Open Web setup on the robot again to get a new one.
+5. Change fields and press the tick on the card. Each card saves on its own.
+
+| Card | Fields |
+|---|---|
+| Brain & OTA | OTA endpoint, brain host, API port, OTA port, OTA path, token |
+| Xiaozhi Voice | Server URL (empty uses the OTA reply), token |
+| Robot API | Switch the local API on or off; shows the endpoint and token |
+| Device | Brightness, timezone, idle-off minutes, off while charging |
+| Audio | Volume, echo cancel, barge-in, barge-in gap, mic gain while speaking and while silent |
+| Behaviour | Standby moves, lively, auto-dim, night dim, quiet mode and delay, subtitles, face tracking and rate, wave triggers interaction, idle snapshot |
+| Network | Fixed IP, mask, gateway, DNS |
+| M5 cloud | One button: back to the M5 cloud |
+
 ## What is verified
 - **Host tests** (pure logic: gestures, touch, LEDs, night schedule, sleep
   memo, behaviour codec, tracking filter, servo limits, double-talk gate):
