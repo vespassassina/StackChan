@@ -2,6 +2,7 @@
 #include <nvs.h>
 #include <settings.h>
 #include <vector>
+#include "../../stackchan/tracking/frame_convert.h"
 
 static constexpr const char* kNs = "stckcam";
 
@@ -55,4 +56,23 @@ void StackChanCamera::RestoreExplainUrl()
 bool StackChanCamera::StreamCaptures()
 {
     return CaptureFrame(false, 0);
+}
+
+bool StackChanCamera::FrameUsable(float* mean, int* spread)
+{
+    using namespace stackchan::tracking;
+    auto lock = TryLockFrame();
+    if (!lock.owns_lock() || !frame_.data) return true;
+    SrcFormat fmt;
+    if (frame_.format == V4L2_PIX_FMT_RGB565) fmt = SrcFormat::Rgb565;
+    else if (frame_.format == V4L2_PIX_FMT_YUYV) fmt = SrcFormat::Yuyv;
+    else if (frame_.format == V4L2_PIX_FMT_UYVY) fmt = SrcFormat::Uyvy;
+    else return true;
+    constexpr int kW = 80, kH = 60;
+    std::vector<uint8_t> small(kW * kH * 3);
+    downscaleToRgb888(frame_.data, frame_.width, frame_.height, fmt, small.data(), kW, kH);
+    const auto st = frameStats(small.data(), kW, kH);
+    if (mean) *mean = st.mean;
+    if (spread) *spread = st.p98 - st.p2;
+    return !frameUnusable(st);
 }

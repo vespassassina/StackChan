@@ -102,6 +102,21 @@ static void _head_touch_update_task(void* param)
         uint8_t gated[3];
         gate.filter(filtered, quiet, GetHAL().millis(), gated);
         bool need_recal = gate.takeRecalibrate();
+        {
+            // D-111 calibration log: peak raw intensity per pad for each touch episode (raw, before the filters).
+            static uint8_t peak[3] = {0, 0, 0};
+            static uint32_t ep_start = 0, ep_last = 0;
+            const uint32_t t = GetHAL().millis();
+            const bool any = intensity[0] || intensity[1] || intensity[2];
+            if (any) {
+                if (!ep_start) ep_start = t;
+                ep_last = t;
+                for (int k = 0; k < 3; k++) if (intensity[k] > peak[k]) peak[k] = intensity[k];
+            } else if (ep_start && t - ep_last > 200) {
+                mclog::tagInfo(_tag, "episode peak l={} m={} r={} dur={} ms quiet={}", peak[0], peak[1], peak[2], (int)(ep_last - ep_start), (int)quiet);
+                ep_start = 0; peak[0] = peak[1] = peak[2] = 0;
+            }
+        }
         int n = recognizer.update(gated, GetHAL().millis(), events);
         // D-094: the first baseline drifts a few seconds after boot. Recalibrate again at +8 s (pads clear),
         // and ignore gestures for the first 10 s so a settling pad never starts a conversation.
@@ -150,7 +165,7 @@ static void _head_touch_update_task(void* param)
             // Two quick taps on the head: talk without the wake word.
             if (events[i] == G::DoubleTap) {
                 burst_presses = 0;
-                hal_bridge::toggle_xiaozhi_chat_state();
+                stackchan::events::onDoubleTap();
             }
             GetHAL().onHeadPetGesture.emit(gesture);
         }

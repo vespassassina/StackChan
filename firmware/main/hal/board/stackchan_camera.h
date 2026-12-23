@@ -19,6 +19,9 @@ public:
     // Used by the idle snapshot, which must stay invisible.
     bool CaptureSilent() { return CaptureFrame(false, 2); }
 
+    // False when the frame just captured is mostly black or white (D-110). True when unsure.
+    bool FrameUsable(float* mean = nullptr, int* spread = nullptr);
+
 private:
     std::string saved_url_, saved_token_;
 

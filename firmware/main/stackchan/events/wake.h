@@ -34,6 +34,7 @@ void setGlanceKeep(bool on);  // idle-snapshot talk keeps tracking on for 10 s (
 bool glanceKeep();
 bool glanceTrackingActive();  // true during that 10 s
 void onPet();       // stroked or held: dark-pink glow
+void onDoubleTap(); // two quick taps: open or close the chat; an opened one gets the 20 s touch timeout (D-113)
 void startAlarm();  // timer done
 void stopAlarm();
 // Get the user's attention (agent has something to say, a notification arrived).

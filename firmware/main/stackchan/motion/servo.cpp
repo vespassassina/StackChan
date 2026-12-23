@@ -44,15 +44,17 @@ void Servo::init()
 void Servo::update()
 {
     // Keep update in at most 50Hz
-    if (GetHAL().millis() - _last_tick < 20) {
+    const uint32_t now     = GetHAL().millis();
+    const uint32_t elapsed = now - _last_tick;
+    if (elapsed < 20) {
         return;
     }
-    _last_tick = GetHAL().millis();
+    _last_tick = now;
+    // D-113: the loop runs every 20 ms in idle but about every 120 ms in conversation. Run one
+    // 20 ms step per 20 ms that passed (at most 6), so the head moves at the same speed in both.
+    const int steps = elapsed >= 120 ? 6 : static_cast<int>(elapsed / 20);
 
     // Spring gives the wanted path; the global limiter decides what the servo gets (D-056)
-    if (!_angle_anim.done()) {
-        _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
-    }
     float target = _angle_anim.done() ? (float)_angle_anim.end : _angle_anim.directValue();
     if (!_angle_anim.done() || !_limiter.settled(target)) {
         const auto trk  = leds::freshTrack();
@@ -60,7 +62,15 @@ void Servo::update()
                                      leds::phase() != leds::Phase::Idle, leds::searching());
         g_activeMode.store(static_cast<uint8_t>(mode), std::memory_order_relaxed);
         const ModeLimit lim = limitOf(mode);
-        _limiter.step(target, 0.02f, lim.speed * 10.f, lim.accel * 10.f);  // 0.1 deg units
+        for (int i = 0; i < steps; i++) {
+            if (!_angle_anim.done()) {
+                _angle_anim.updateWithDelta(0.02f);  // fixed step, repeated to cover the time passed
+            }
+            target = _angle_anim.done() ? (float)_angle_anim.end : _angle_anim.directValue();
+            // 0.1 deg units; never outside the angle limits, whatever the mode change (D-113)
+            _limiter.stepWithin(target, 0.02f, lim.speed * 10.f, lim.accel * 10.f, (float)_angle_limit.x,
+                                (float)_angle_limit.y);
+        }
         set_angle_impl(static_cast<int>(lroundf(_limiter.pos)));
     }
 

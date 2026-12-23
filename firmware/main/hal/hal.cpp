@@ -176,6 +176,7 @@ static void _update_night_mode()
     static uint32_t last_check_ms = 0;
     static bool in_night          = false;
     static uint8_t saved_level    = 0;
+    static bool    dimmed         = false;  // restore at dawn only what we dimmed
 
     const uint32_t now = GetHAL().millis();
     if (last_check_ms != 0 && now - last_check_ms < 30000) return;
@@ -193,12 +194,13 @@ static void _update_night_mode()
 
     if (night) {
         saved_level = GetHAL().getBackLightBrightness();
-        if (stackchan::sensors::nightDimEnabled.load())
-            GetHAL().setBackLightBrightness(stackchan::motion::nightBrightness(saved_level), false);
+        dimmed      = stackchan::sensors::nightDimEnabled.load();
+        if (dimmed) GetHAL().setBackLightBrightness(stackchan::motion::nightBrightness(saved_level), false);
         GetStackChan().avatar().setEmotion(stackchan::avatar::Emotion::Sleepy);
         mclog::tagInfo(_tag, "night mode on");
     } else {
-        GetHAL().setBackLightBrightness(saved_level, false);
+        if (dimmed) GetHAL().setBackLightBrightness(saved_level, false);  // only undo a dim we applied
+        dimmed = false;
         GetStackChan().avatar().setEmotion(stackchan::avatar::Emotion::Neutral);
         mclog::tagInfo(_tag, "night mode off");
     }
@@ -240,6 +242,14 @@ void interaction()
 }
 
 // D-050: only real conversation keeps no-talking mode away; an open but silent listen does not.
+// D-112: a session a touch opened closes after 20 s if the user never speaks.
+static uint32_t g_touchStartMs = 0;
+static int64_t  g_touchSpeech  = 0;
+static void armTouchTimeout()
+{
+    g_touchStartMs = GetHAL().millis() | 1;
+    g_touchSpeech  = hal_bridge::app_last_user_speech_us();
+}
 static NotifyQueue g_notifyQueue;
 static std::mutex  g_notifyMutex;
 
@@ -281,6 +291,18 @@ void conversationTick()
     if (!pending.empty()) {
         trace("notify-flush", pending.c_str());
         hal_bridge::app_notify_agent(pending);
+    }
+    if (g_touchStartMs) {
+        // The 20 s count the user's silence, not the robot's own reply: restart while it talks.
+        if (!idle && hal_bridge::audio_output_active()) g_touchStartMs = GetHAL().millis() | 1;
+        const uint32_t age = GetHAL().millis() - g_touchStartMs;
+        if (spoke != g_touchSpeech) g_touchStartMs = 0;  // the user answered
+        else if (age > 30000 && idle) g_touchStartMs = 0;  // never opened
+        else if (!idle && age >= 20000 && hal_bridge::app_listening() && !hal_bridge::audio_output_active()) {
+            trace("touch", "no reply in 20 s, back to idle");
+            hal_bridge::app_end_listening();
+            g_touchStartMs = 0;
+        }
     }
     const uint32_t silentMs = GetHAL().millis() - g_lastInteraction;
     if (shouldEndListen(quiet(), silentMs, hal_bridge::app_listening())) {
@@ -366,7 +388,7 @@ void onTouch()
             notifyOrQueue("touched", "The user just touched you.");
         return;
     }
-    if (startsTalk(WakeSource::HeadPress)) greet();
+    if (startsTalk(WakeSource::HeadPress)) { armTouchTimeout(); greet(); }
     else trace("greet", "skip: touch does not wake (D-058)");
 }
 
@@ -384,9 +406,21 @@ void onPet()
             // Option A (D-074): cuddling in idle opens a session and queues the cuddle note.
             interaction();
             notifyOrQueue("cuddling", "The user is gently petting your head right now. React briefly and warmly.");
+            armTouchTimeout();
             greet();
         }
     }
+}
+
+void onDoubleTap()
+{
+    trace("touch", "double tap");
+    // Opening from idle is a touch session: no word from the user in 20 s closes it (D-112, D-113).
+    if (hal_bridge::is_xiaozhi_ready() && hal_bridge::is_xiaozhi_idle()) {
+        interaction();
+        armTouchTimeout();
+    }
+    hal_bridge::toggle_xiaozhi_chat_state();
 }
 
 void requestAttention(bool urgent)
@@ -454,11 +488,17 @@ static std::atomic<bool>  g_snapReady{false};
 static void snapshotTask(void*)
 {
     std::string remark;
+    float fmean = 0;
+    int fspread = 0;
     auto camera = hal_bridge::board_get_camera();
     if (!camera) {
         trace("glance", "no camera");
     } else if (!camera->CaptureSilent()) {
         trace("glance", "capture failed");
+    } else if (!camera->FrameUsable(&fmean, &fspread)) {
+        char b[64];
+        snprintf(b, sizeof b, "dark or flat frame, not sent (mean %.0f, spread %d)", fmean, fspread);
+        trace("glance", b);
     } else {
         auto r = camera->Explain(
             "Idle glance from a small desk robot. If a person is in view or something clearly notable is visible, "
@@ -514,7 +554,7 @@ static void organicIdleTick()
     const uint32_t nowMs = GetHAL().millis();
     const bool idle      = hal_bridge::is_xiaozhi_idle() && botMode.load() && !inSettings.load() && !asleep.load();
     if (!idle) lastInterestingMs.store(nowMs, std::memory_order_relaxed);
-    idleSnapshotTick(idle && !quiet(), nowMs);
+    idleSnapshotTick(idle && !quiet() && !roomDark.load(), nowMs);
     auto& sc = GetStackChan();
     if (!sc.hasAvatar()) return;
     auto& av = sc.avatar();
@@ -657,11 +697,12 @@ static void _stackchan_update_task(void* param)
 
         tools::update_reminders();
 
-        LvglLockGuard lock;
-
+        // Slow down in conversation, but never sleep while holding the LVGL lock.
         if (!hal_bridge::is_xiaozhi_idle()) {
             vTaskDelay(pdMS_TO_TICKS(100));
         }
+
+        LvglLockGuard lock;
 
         GetStackChan().update();
         stackchan::leds::tick();

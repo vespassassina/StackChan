@@ -145,8 +145,12 @@ esp_err_t mcpHandler(httpd_req_t* req)
     if (m == "tools/call") {
         auto* params = cJSON_GetObjectItem(json.get(), "params");
         auto* name   = cJSON_IsObject(params) ? cJSON_GetObjectItem(params, "name") : nullptr;
-        if (cJSON_IsString(name) && std::string(name->valuestring) == "self.camera.take_photo")
+        const std::string n = cJSON_IsString(name) ? name->valuestring : "";
+        if (n == "self.camera.take_photo")
             return fail(req, "403 Forbidden", "{\"error\":\"take_photo is not available locally\"}");
+        // A 4-symbol token must not be able to reboot the robot or point it at another firmware or asset URL.
+        if (n == "self.reboot" || n == "self.upgrade_firmware" || n == "self.assets.set_download_url")
+            return fail(req, "403 Forbidden", "{\"error\":\"this tool is not available locally\"}");
     }
 
     auto pending = std::make_shared<Pending>();

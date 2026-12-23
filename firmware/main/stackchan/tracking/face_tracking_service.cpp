@@ -108,7 +108,7 @@ constexpr int kYawMin = -1280, kYawMax = 1280, kPitchMin = 30, kPitchMax = 870;
 constexpr int kSpeed     = 450;  // D-055: was 700, the fastest move on the robot
 constexpr bool kDumpFrames = false;  // debug: raw green-channel dump over serial
 
-constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xa8;
+constexpr uint8_t kAecTargetReg = 0xd3, kAecTarget = 0xc0;
 constexpr uint8_t kContrastReg = 0xb3, kContrast = 0x58;
 
 // The esp_cam_sensor GC0308 driver exposes no exposure control and leaves the
@@ -174,12 +174,12 @@ static void task(void*)
         return;
     }
     esp_timer_handle_t scanTimer = nullptr;
+    esp_timer_handle_t velTimer  = nullptr;  // stopped at exit, or every restart leaks a 40 ms timer
     {
         esp_timer_create_args_t ta = {};
         ta.callback = scanTick;
         ta.name     = "scan_move";
         if (esp_timer_create(&ta, &scanTimer) == ESP_OK) esp_timer_start_periodic(scanTimer, 50000);
-        esp_timer_handle_t velTimer = nullptr;
         esp_timer_create_args_t tv = {};
         tv.callback = velTick;
         tv.name     = "vel_move";
@@ -221,6 +221,7 @@ static void task(void*)
             for (int left = sleepMs; left > 0 && g_run; left -= 100)
                 vTaskDelay(pdMS_TO_TICKS(std::min(left, 100)));
             if (!g_run) break;
+            if (stackchan::sensors::roomDark.load()) { ESP_LOGI(TAG, "room dark: tracking paused"); g_run = false; break; }
             // Pause CNN inference while speaking so Opus decode + AFE have full Core 1 & PSRAM bandwidth (D-078).
             if (Application::GetInstance().GetDeviceState() == kDeviceStateSpeaking && !stackchan::events::glanceTrackingActive()) {
                 sleepMs = 150;
@@ -354,11 +355,19 @@ static void task(void*)
                                               : MotionResult{};
             // Colour follower (D-085): seed on a proximity edge or a motion hit, release when a conversation starts.
             ColorResult col;
+            static int64_t colSince = 0, colBanUntil = 0;  // D-112: an object lock drops after 2 min
+            if (colorFollower.locked() && !colSince) colSince = now;
+            if (colorFollower.locked() && now - colSince > 120LL * 1000000LL) {
+                col = colorFollower.stop(now);
+                colBanUntil = now + 15LL * 1000000LL;
+                ESP_LOGI(TAG, "colour release (2 min limit)");
+            }
+            if (!colorFollower.locked()) colSince = 0;
             if (interacting) {
                 col = colorFollower.stop(now);
             } else if (canTrack && !colorFollower.locked()) {
                 bool ok = false;
-                if (prox || stackchan::sensors::proxRaw.load() >= kSeedPs) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
+                if (now >= colBanUntil && (prox || stackchan::sensors::proxRaw.load() >= kSeedPs)) ok = colorFollower.seed(colorGrid, 0.0f, 0.0f, now, seen);
                 if (ok) ESP_LOGI(TAG, "colour lock (stolen=%d)", (int)seen);
             }
             wasProx = prox;
@@ -408,12 +417,11 @@ static void task(void*)
             const bool engaged     = seen || coast || searching || motControl || revisit.dwelling ||
                                  (lastSeenAt && now - lastSeenAt < kRevisitAfterUs);
             if (engaged != modifyLocked) {
-                if (engaged && !GetStackChan().motion().isModifyLocked()) {
-                    GetStackChan().motion().setModifyLock(true);
+                if (engaged && GetStackChan().motion().lockModify(motion::LockOwner::Tracking)) {
                     modifyLocked = true;
                     g_ownsLock   = true;
                 } else if (!engaged) {
-                    GetStackChan().motion().setModifyLock(false);
+                    GetStackChan().motion().unlockModify(motion::LockOwner::Tracking);
                     modifyLocked = false;
                     g_ownsLock   = false;
                 }
@@ -457,8 +465,8 @@ static void task(void*)
                 // Colour briefly lost: hold the head (D-104 drops the D-103 edge pursuit).
             } else if (mot.active) {
                 // Direct proportional turn toward motion centroid so hand-following tracks smoothly (D-084).
-                const int dy = std::clamp((int)(mot.x * 260.0f), -250, 250);
-                const int dp = std::clamp((int)(-mot.y * 160.0f), -140, 140);
+                const int dy = std::clamp((int)(mot.x * 180.0f), -120, 120);  // D-112: smaller steps, less wandering
+                const int dp = std::clamp((int)(-mot.y * 110.0f), -70, 70);
                 if (std::abs(dy) >= 25 || std::abs(dp) >= 20) {
                     int yaw   = std::clamp(curYaw + dy, kYawMin, kYawMax);
                     int pitch = std::clamp(curPitch + dp, kPitchMin, kPitchMax);
@@ -468,7 +476,7 @@ static void task(void*)
                     motionGrid.notifyMoved();
                     ESP_LOGI(TAG, "mot follow cells=%d off=%.2f,%.2f -> yaw=%d pitch=%d", mot.cells, mot.x, mot.y, yaw, pitch);
                 }
-            } else if ((col.returnToFace || mot.returnToFace) && memory.count() > 0) {
+            } else if (false && (col.returnToFace || mot.returnToFace) && memory.count() > 0) {  // D-112: no jump back after a loss
                 const auto p = memory.slot(0);
                 stackchan::sensors::leadEyeX.store(std::clamp((p.yaw - curYaw) / 10, -24, 24), std::memory_order_relaxed);
                 stackchan::sensors::leadEyeY.store(std::clamp((curPitch - p.pitch) / 10, -16, 16), std::memory_order_relaxed);
@@ -528,6 +536,11 @@ static void task(void*)
     }
     g_scanStart = 0;
     if (scanTimer) { esp_timer_stop(scanTimer); esp_timer_delete(scanTimer); }
+    if (velTimer) { esp_timer_stop(velTimer); esp_timer_delete(velTimer); }
+    // Leave nothing behind: a lock kept here blocks idle motion for good, and faceState() must not report a face.
+    if (g_ownsLock.exchange(false)) GetStackChan().motion().unlockModify(motion::LockOwner::Tracking);
+    g_seen = false;
+    g_searching = false;
     heap_caps_free(buf);
     g_alive = false;
     vTaskDelete(nullptr);
@@ -542,6 +555,8 @@ bool setFaceTracking(bool enabled)
 {
     if (enabled) {
         if (!g_enabled || !stackchan::sensors::botMode.load() || stackchan::sensors::inSettings.load()) return false;  // no scanning while the user is in Setup
+        if (stackchan::sensors::roomDark.load()) return false;  // black frames: nothing to track (D-110)
+        if (stackchan::sensors::asleep.load()) return false;    // self.robot.sleep keeps tracking off until wake
         if (g_run) return true;
         if (g_alive) return false;  // still winding down; idleTick() retries
         g_run = true;

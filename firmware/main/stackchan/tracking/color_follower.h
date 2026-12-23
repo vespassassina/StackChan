@@ -11,7 +11,7 @@ namespace stackchan::tracking {
 constexpr int     kCgW               = 64;
 constexpr int     kCgH               = 48;
 constexpr int     kCgN               = kCgW * kCgH;
-constexpr int     kColorMinSum       = 60;      // darker pixels have noisy chromaticity
+constexpr int     kColorMinSum       = 24;      // darker pixels have noisy chromaticity
 constexpr int     kColorMaxChan      = 245;     // blown-out pixels carry no colour
 constexpr float   kChromaTol = 0.17f;   // |drn|+|dgn|
 constexpr int     kLumaTol = 90;

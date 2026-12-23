@@ -76,8 +76,7 @@ public:
 
             //  Lock motion modify and move home
             auto& motion = stackchan.motion();
-            if (!motion.isModifyLocked()) {
-                motion.setModifyLock(true);
+            if (!motion.isModifyLocked() && motion.lockModify(::stackchan::motion::LockOwner::Imu)) {
                 motion.goHome(300);
             }
 
@@ -159,7 +158,7 @@ private:
         _shy_decorator_id   = -1;
 
         auto& motion = stackchan.motion();
-        motion.setModifyLock(false);
+        motion.unlockModify(::stackchan::motion::LockOwner::Imu);  // only if the shake took it (D-114)
 
         _is_reacting = false;
     }

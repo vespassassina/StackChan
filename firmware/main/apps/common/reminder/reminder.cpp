@@ -8,6 +8,9 @@
 #include <uitk/short_namespace.hpp>
 #include <mooncake_log.h>
 #include <string_view>
+#include <mutex>
+#include <utility>
+#include <vector>
 #include <hal/hal.h>
 
 using namespace uitk;
@@ -34,6 +37,7 @@ public:
 
     int createReminder(uint32_t durationMs, std::string_view message, bool repeat)
     {
+        std::lock_guard<std::mutex> l(_mutex);
         int id       = _next_id++;
         uint32_t now = GetHAL().millis();
 
@@ -44,6 +48,7 @@ public:
 
     void stopReminder(int id)
     {
+        std::lock_guard<std::mutex> l(_mutex);
         auto it = std::find_if(_reminders.begin(), _reminders.end(), [id](const Reminder& r) { return r.id == id; });
 
         if (it != _reminders.end()) {
@@ -53,13 +58,18 @@ public:
 
     void update()
     {
+        // Called from the update task; the MCP and IMU tasks add and stop reminders. Emit after unlocking,
+        // since a handler may stop a reminder.
+        std::vector<std::pair<int, std::string>> due;
+        {
+        std::lock_guard<std::mutex> l(_mutex);
         if (_reminders.empty()) return;
 
         uint32_t now = GetHAL().millis();
 
         for (auto it = _reminders.begin(); it != _reminders.end();) {
-            if (now >= it->triggerAt) {
-                onReminderTriggered.emit(it->id, it->message);
+            if (static_cast<int32_t>(now - it->triggerAt) >= 0) {  // wrap-safe
+                due.emplace_back(it->id, it->message);
                 if (it->repeat) {
                     it->triggerAt = now + it->duration;
                     ++it;
@@ -70,21 +80,26 @@ public:
                 ++it;
             }
         }
+        }
+        for (const auto& d : due) onReminderTriggered.emit(d.first, d.second);
     }
 
     std::vector<tools::ReminderInfo_t> getActiveReminders() const
     {
+        std::lock_guard<std::mutex> l(_mutex);
         std::vector<tools::ReminderInfo_t> result;
         result.reserve(_reminders.size());
         const uint32_t now = GetHAL().millis();
         for (const auto& r : _reminders) {
-            const uint32_t left = r.triggerAt > now ? r.triggerAt - now : 0;
+            const int32_t d     = static_cast<int32_t>(r.triggerAt - now);
+            const uint32_t left = d > 0 ? static_cast<uint32_t>(d) : 0;
             result.push_back({r.id, r.duration, r.message, r.repeat, left});
         }
         return result;
     }
 
 private:
+    mutable std::mutex _mutex;
     std::vector<Reminder> _reminders;
     int _next_id = 1;
 };

@@ -1,5 +1,6 @@
 #include <stackchan/tracking/frame_convert.h>
 #include <stackchan/tracking/scan_plan.h>
+#include <stackchan/sensors/dark_room.h>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -84,6 +85,16 @@ int main()
         assert(d.p98 == 20 && d.p2 == 20 && d.mean < 21.f);
         auto z = frameStats(nullptr, 0, 0);
         assert(z.mean == 0.f);
+        // unusable: black, white; usable: a normal grey and a high-contrast scene
+        std::vector<uint8_t> black(16 * 16 * 3, 0), white(16 * 16 * 3, 255), mid(16 * 16 * 3, 100);
+        assert(frameUnusable(frameStats(black.data(), 16, 16)));
+        assert(frameUnusable(frameStats(white.data(), 16, 16)));
+        assert(frameUnusable(frameStats(mid.data(), 16, 16)));   // one flat colour
+        assert(frameUnusable(frameStats(dark.data(), 16, 16)));
+        std::vector<uint8_t> scene(16 * 16 * 3);
+        for (int i = 0; i < 16 * 16; i++) for (int c = 0; c < 3; c++) scene[i * 3 + c] = 60 + (i % 16) * 8;
+        assert(!frameUnusable(frameStats(scene.data(), 16, 16)));
+        assert(!frameUnusable(g));
     }
     // scan smoother: speed ramps, never jumps
     {
@@ -119,9 +130,9 @@ int main()
     {
         ScanPose p;
         bool sw = true;
-        assert(scanPoseAt(0, p, &sw) && p.yaw == -450 && p.pitch == 750 && !sw);
+        assert(scanPoseAt(0, p, &sw) && p.yaw == -450 && p.pitch == 450 && !sw);
         assert(scanPoseAt(kScanStopMs - 1, p, &sw) && p.yaw == -450 && sw);
-        assert(scanPoseAt(kScanStopMs, p, &sw) && p.yaw == 450 && p.pitch == 750 && !sw);
+        assert(scanPoseAt(kScanStopMs, p, &sw) && p.yaw == 450 && p.pitch == 450 && !sw);
         assert(scanPoseAt(2 * kScanStopMs - 1, p, &sw) && p.yaw == 450 && sw);
         assert(!scanPoseAt(2 * kScanStopMs, p, &sw));
         assert(!scanPoseAt(-1, p));
@@ -151,6 +162,19 @@ int main()
         const int mid = 50;
         stretchContrast(px.data(), 10, 10);
         assert(px[mid * 3 + 1] > 110 && px[mid * 3 + 1] < 150);
+    }
+    {
+        // dark room: needs 5 s below 1 lux, leaves above 3 lux, flicker does not toggle
+        stackchan::sensors::DarkRoom d;
+        assert(!d.update(0.0f, 1000));
+        assert(!d.update(0.0f, 5000));      // 4 s: not yet
+        assert(d.update(0.0f, 6100));       // 5.1 s: dark
+        assert(d.update(2.0f, 7000));       // between 1 and 3: stays dark
+        assert(!d.update(3.5f, 8000));      // light again
+        assert(!d.update(0.5f, 9000));      // timer restarts
+        assert(!d.update(2.0f, 12000));     // brief dim above 1 resets it
+        assert(!d.update(0.5f, 13000));
+        assert(d.update(0.5f, 18100));
     }
     return 0;
 }

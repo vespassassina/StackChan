@@ -54,6 +54,36 @@ int main()
         }
         assert(md <= kServoMaxAccel * 0.02f + 0.01f);
     }
+    // D-113: the mode drops from object (fast, hard brake) to idle (gentle) mid-move, near the
+    // angle limit. The plain step overshoots; stepWithin never leaves the limits and still settles.
+    {
+        RateLimiter plain, safe;
+        plain.reset(0);
+        safe.reset(0);
+        float maxPlain = 0, maxSafe = 0;
+        for (int i = 0; i < 3000; i++) {
+            const bool fast = safe.pos < 900.f && i < 200;
+            const float v = fast ? 1200.f : 350.f, a = fast ? 6000.f : 350.f;
+            plain.step(1250.f, 0.02f, v, a);
+            safe.stepWithin(1250.f, 0.02f, v, a, -1280.f, 1280.f);
+            maxPlain = std::fmax(maxPlain, plain.pos);
+            maxSafe  = std::fmax(maxSafe, safe.pos);
+        }
+        assert(maxPlain > 1280.f);   // the bug this guards against
+        assert(maxSafe <= 1280.f);
+        assert(safe.settled(1250.f));
+    }
+    // inside the limits stepWithin is the plain step
+    {
+        RateLimiter a, b;
+        a.reset(0);
+        b.reset(0);
+        for (int i = 0; i < 400; i++) {
+            a.step(600.f, 0.02f);
+            b.stepWithin(600.f, 0.02f, kServoMaxSpeed, kServoMaxAccel, -1280.f, 1280.f);
+            assert(a.pos == b.pos && a.vel == b.vel);
+        }
+    }
     // at rest it stays at rest
     {
         RateLimiter r;

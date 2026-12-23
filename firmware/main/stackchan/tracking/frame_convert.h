@@ -25,6 +25,13 @@ struct FrameStats {
 };
 FrameStats frameStats(const uint8_t* rgb, int w, int h);
 
+// A lens cap, a dark room, a blown-out frame or one big flat blob of a single colour: nothing for the brain
+// to look at (D-110). Flat = the 2nd to 98th percentile spread is under 12 of 255.
+inline bool frameUnusable(const FrameStats& f)
+{
+    return f.mean < 10.f || f.mean > 245.f || f.clippedLow > 0.9f || f.clippedHigh > 0.9f || (f.p98 - f.p2) < 12;
+}
+
 struct FaceOffset {
     float x = 0;  // positive: face right of centre
     float y = 0;  // positive: face below centre

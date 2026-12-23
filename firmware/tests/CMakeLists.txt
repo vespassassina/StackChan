@@ -190,6 +190,11 @@ target_include_directories(motion_limits_test PRIVATE ../main)
 target_compile_features(motion_limits_test PRIVATE cxx_std_17)
 add_test(NAME motion_limits_test COMMAND $<TARGET_FILE:motion_limits_test>)
 
+add_executable(modify_lock_test modify_lock_test.cpp)
+target_include_directories(modify_lock_test PRIVATE ../main)
+target_compile_features(modify_lock_test PRIVATE cxx_std_17)
+add_test(NAME modify_lock_test COMMAND $<TARGET_FILE:modify_lock_test>)
+
 add_executable(face_memory_test face_memory_test.cpp)
 target_include_directories(face_memory_test PRIVATE ../main)
 target_compile_features(face_memory_test PRIVATE cxx_std_17)

@@ -1583,7 +1583,7 @@ index eca6a608..e7e68f32 100644
      void ParseMessage(const std::string& message, ResponseSender response_sender = nullptr);
  
 diff --git a/main/ota.cc b/main/ota.cc
-index 124d3337..4b135c05 100644
+index 124d3337..19a0d9ca 100644
 --- a/main/ota.cc
 +++ b/main/ota.cc
 @@ -1,6 +1,7 @@
@@ -1622,6 +1622,15 @@ index 124d3337..4b135c05 100644
          cJSON_ArrayForEach(item, mqtt) {
              if (cJSON_IsString(item)) {
 +                // StackChan: a paired AgentChan device token wins over the OTA reply.
++                if (strcmp(item->string, "token") == 0 && !agentchan_link::pairedToken().empty()) continue;
+                 if (settings.GetString(item->string) != item->valuestring) {
+                     settings.SetString(item->string, item->valuestring);
+                 }
+@@ -184,6 +180,8 @@ NetworkResult<> Ota::CheckVersion() {
+         cJSON *item = NULL;
+         cJSON_ArrayForEach(item, websocket) {
+             if (cJSON_IsString(item)) {
++                // StackChan: a paired AgentChan device token wins over the OTA reply (D-114).
 +                if (strcmp(item->string, "token") == 0 && !agentchan_link::pairedToken().empty()) continue;
                  if (settings.GetString(item->string) != item->valuestring) {
                      settings.SetString(item->string, item->valuestring);

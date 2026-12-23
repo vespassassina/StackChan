@@ -34,6 +34,14 @@ public:
     {
     }
 
+    /** Removed before it finished: free the slot and the lock, or no gesture plays again (D-114). */
+    ~GestureModifier() override
+    {
+        if (_finished) return;
+        if (_lockedMotion) _lockedMotion->unlockModify(::stackchan::motion::LockOwner::Gesture);
+        _active = false;
+    }
+
     void _update(Modifiable& stackchan) override
     {
         auto& motion = stackchan.motion();
@@ -41,7 +49,10 @@ public:
 
         if (!_started) {
             if (_steps.empty()) { finish(stackchan, false); return; }
-            if (motion.isModifyLocked()) {
+            if (motion.lockModify(::stackchan::motion::LockOwner::Gesture)) {
+                _ownLock      = true;
+                _lockedMotion = &motion;
+            } else {
                 // D-057: face tracking holds the lock for the whole chat; the gesture wins, tracking waits.
                 // Any other holder (being picked up) keeps the head.
                 if (!tracking::holdsMotionLock()) { finish(stackchan, false); return; }
@@ -49,9 +60,6 @@ public:
                 for (auto& s : _steps) total += s.holdMs;
                 tracking::holdOff(total + 1500);
                 _ownLock = false;
-            } else {
-                motion.setModifyLock(true);
-                _ownLock = true;
             }
             _started = true;
             _step_until = now;  // play the first step at once
@@ -72,8 +80,10 @@ public:
 private:
     void finish(Modifiable& stackchan, bool unlock)
     {
-        if (unlock) stackchan.motion().setModifyLock(false);
-        _active = false;
+        if (unlock) stackchan.motion().unlockModify(::stackchan::motion::LockOwner::Gesture);
+        _lockedMotion = nullptr;
+        _finished     = true;
+        _active       = false;
         requestDestroy();
     }
 
@@ -82,6 +92,8 @@ private:
     size_t _next         = 0;
     bool _started        = false;
     bool _ownLock        = false;
+    bool _finished       = false;
+    ::stackchan::motion::Motion* _lockedMotion = nullptr;
     uint32_t _step_until = 0;
 };
 

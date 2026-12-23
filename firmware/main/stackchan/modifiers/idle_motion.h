@@ -104,7 +104,7 @@ private:
             // Little signs of life: a slow look around, a nod, a think, a face.
             if (act == IdleAction::LookAround) {
                 int yaw = r.getInt(-450, 450);
-                queue_lead_move(stackchan, yaw, r.getInt(300, 520), r.getInt(25, 40));  // slow
+                queue_lead_move(stackchan, yaw, r.getInt(300, 450), r.getInt(25, 40));  // slow
             } else if (act == IdleAction::Gesture) {
                 const int k = r.getInt(0, 100);
                 const motion::Gesture g =
@@ -137,7 +137,7 @@ private:
             int diff_pitch = Random::getInstance().getInt(-30, 30);
 
             int target_yaw   = uitk::clamp(current.x + diff_yaw, -800, 800);
-            int target_pitch = uitk::clamp(current.y + diff_pitch, 0, 600);
+            int target_pitch = uitk::clamp(current.y + diff_pitch, 0, 450);
             int speed        = Random::getInstance().getInt(40, 90);
 
             queue_lead_move(stackchan, target_yaw, target_pitch, speed);

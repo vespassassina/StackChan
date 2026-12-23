@@ -191,11 +191,17 @@ bool authorised(httpd_req_t* req, esp_err_t* sent)
     char key[24] = {};
     httpd_req_get_hdr_value_str(req, "X-Key", key, sizeof key);
     ws::Auth a;
+    bool closed = false;
     {
         std::lock_guard<std::mutex> l(s_mutex);
-        a = s_session ? s_session->check(key) : ws::Auth::Locked;
+        closed = !s_session;
+        a      = closed ? ws::Auth::Locked : s_session->check(key);
     }
     if (a == ws::Auth::Ok) return true;
+    if (closed) {  // closing, not a wrong key: keep the stored key
+        *sent = err(req, "403 Forbidden", "web setup is closed; open it on the robot again");
+        return false;
+    }
     if (a == ws::Auth::Locked) {
         if (!s_locked.exchange(true)) {
             ESP_LOGW(TAG, "3 wrong keys: web setup locked, key dropped");
@@ -362,7 +368,9 @@ esp_err_t postHandler(httpd_req_t* req)
             return why.empty() ? okReply(req) : err(req, "200 OK", why);
         }
         // Save direct OTA URL (D-084); empty resets to firmware default CONFIG_OTA_URL.
-        {
+        // With a brain host, leave the old address in place: saveManual() keeps it as
+        // prev_ota so "Use M5 cloud" can put it back (D-114). It is written below.
+        if (host.empty()) {
             Settings wifi("wifi", true);
             if (otaUrl.empty()) wifi.EraseKey("ota_url");
             else wifi.SetString("ota_url", otaUrl);
@@ -557,10 +565,14 @@ void startServer()
 
 void stopServer()
 {
-    std::lock_guard<std::mutex> l(s_mutex);
-    if (s_server) {
-        httpd_stop(s_server);
-        s_server = nullptr;
+    // httpd_stop waits for handlers, and handlers take s_mutex: never hold it across the stop.
+    decltype(s_server) server = nullptr;
+    {
+        std::lock_guard<std::mutex> l(s_mutex);
+        std::swap(server, s_server);
+    }
+    if (server) {
+        httpd_stop(server);
         ESP_LOGI(TAG, "stopped");
     }
 }

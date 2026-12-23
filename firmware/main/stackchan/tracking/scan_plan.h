@@ -19,10 +19,10 @@ struct ScanStop {
     int yaw;
     int pitch;
 };
-constexpr ScanStop kScanStops[] = {{-450, 750}, {450, 750}};
+constexpr ScanStop kScanStops[] = {{-450, 450}, {450, 450}};
 constexpr int kScanStopCount    = sizeof(kScanStops) / sizeof(kScanStops[0]);
-constexpr int kScanStopMs       = 5500;  // travel at the search speed (35 deg/s) plus the look
-constexpr int kScanLookMs       = 2200;  // the look at the end of each stop
+constexpr int kScanStopMs       = 4500;  // travel at the search speed (35 deg/s) plus the look
+constexpr int kScanLookMs       = 1000;  // the look at the end of each stop
 constexpr int kScanSpeed        = 200;   // servo speed for the other moves (tracking uses 300)
 
 // Returns false once the scan is over. sweeping: true while the head is at a stop and looking.

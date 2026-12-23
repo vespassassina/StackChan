@@ -5,6 +5,7 @@
 namespace stackchan::sensors {
 extern std::atomic<bool> nightActive;  // set by night mode in hal.cpp
 extern std::atomic<float> roomLux;     // smoothed room light, for tools and logs
+extern std::atomic<bool> roomDark;     // room too dark for the camera (D-110): tracking and snapshots pause
 extern std::atomic<bool> autoDimEnabled;
 extern std::atomic<bool> nightDimEnabled;  // night mode may lower the backlight
 extern std::atomic<bool> inSettings;   // Setup app open: never auto dim

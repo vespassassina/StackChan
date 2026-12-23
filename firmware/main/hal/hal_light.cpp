@@ -14,10 +14,13 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <cstdlib>
+#include <esp_timer.h>
+#include "stackchan/sensors/dark_room.h"
 
 namespace stackchan::sensors {
 std::atomic<bool> nightActive{false};
 std::atomic<float> roomLux{0.0f};
+std::atomic<bool> roomDark{false};
 std::atomic<int> proxRaw{0};
 std::atomic<bool> proxNear{false};
 std::atomic<float> accelX{0.0f}, accelY{0.0f}, accelZ{0.0f};
@@ -65,6 +68,7 @@ void lightTask(void*)
     Smoother smooth(0.15f);
     AutoDim dim;
     ProxDetector prox;
+    DarkRoom darkRoom;
     uint32_t last_log = 0;
 
     vTaskDelay(pdMS_TO_TICKS(1000));
@@ -77,6 +81,14 @@ void lightTask(void*)
 
             float lux = smooth.add(luxFromAls(ch0, ch1, kAlsGain));
             roomLux.store(lux);
+            {
+                const bool wasDark = roomDark.load();
+                const bool nowDark = darkRoom.update(lux, (uint32_t)(esp_timer_get_time() / 1000));
+                if (nowDark != wasDark) {
+                    roomDark.store(nowDark);
+                    mclog::tagInfo(_tag, "room {} (lux {:.1f})", nowDark ? "dark: tracking and snapshots paused" : "light: resumed", lux);
+                }
+            }
             proxRaw.store(raw);
 
             if (botMode.load() && autoDimEnabled.load() && !asleep.load() && !inSettings.load()) {

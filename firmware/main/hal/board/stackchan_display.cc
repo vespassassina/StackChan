@@ -409,9 +409,12 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
         // Stop idle motion
         ESP_LOGW(TAG, "Stop idle motion");
+        // Each modifier goes by its own id: at idle level 0 only the expression one exists.
         if (idle_motion_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_motion_modifier_id_);
             idle_motion_modifier_id_ = -1;
+        }
+        if (idle_expression_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_expression_modifier_id_);
             idle_expression_modifier_id_ = -1;
         }
@@ -491,6 +494,7 @@ void hal_bridge::set_subtitles(bool on)
     g_subtitles = on ? 1 : 0;
     if (!on) {
         auto& sc = GetStackChan();
+        LvglLockGuard lock;  // callers are the MCP and HTTP tasks
         if (sc.hasAvatar()) sc.avatar().clearSpeech();
     }
 }
@@ -552,6 +556,7 @@ void StackChanAvatarDisplay::SetChatMessage(const char* role, const char* conten
 
     DisplayLockGuard lock(this);
 
+    if (!role || !content) return;
     if (strcmp(role, "system") == 0) {
         stackchan.avatar().setSpeech(content);
     } else if (strcmp(role, "assistant") == 0) {
@@ -715,10 +720,10 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         };
         // Start idle motion
         ESP_LOGW(TAG, "Start idle motion");
-        if (idle_motion_modifier_id_ < 0) {
-            if (idle_motion_level_ > 0) {
-                CreateIdleMotionModifier();
-            }
+        if (idle_motion_modifier_id_ < 0 && idle_motion_level_ > 0) {
+            CreateIdleMotionModifier();
+        }
+        if (idle_expression_modifier_id_ < 0) {
             idle_expression_modifier_id_ = stackchan.addModifier(std::make_unique<IdleExpressionModifier>());
         }
 
@@ -731,9 +736,12 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     } else {
         // Stop idle motion
         ESP_LOGW(TAG, "Stop idle motion");
+        // Each modifier goes by its own id: at idle level 0 only the expression one exists.
         if (idle_motion_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_motion_modifier_id_);
             idle_motion_modifier_id_ = -1;
+        }
+        if (idle_expression_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_expression_modifier_id_);
             idle_expression_modifier_id_ = -1;
         }
@@ -750,6 +758,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     // Clear sleep state
     if (is_sleeping_) {
         avatar.setSpeech("");
+        is_sleeping_ = false;  // or gestures stay off until reboot
     }
 }
 

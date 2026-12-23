@@ -5,6 +5,7 @@
  */
 #pragma once
 #include "servo.h"
+#include "modify_lock.h"
 #include <smooth_ui_toolkit.hpp>
 #include <uitk/short_namespace.hpp>
 #include <memory>
@@ -159,13 +160,16 @@ public:
     void setAutoTorqueReleaseEnabled(bool enabled);
     void setAutoAngleSyncEnabled(bool enabled);
 
-    void setModifyLock(bool locked);
+    /** Take the head for `who` if nobody holds it. True if `who` holds it after the call (D-114). */
+    bool lockModify(motion::LockOwner who);
+    /** Free the head; does nothing unless `who` holds it. */
+    void unlockModify(motion::LockOwner who);
     bool isModifyLocked();
 
 private:
     std::unique_ptr<Servo> _yaw_servo;
     std::unique_ptr<Servo> _pitch_servo;
-    bool _is_modify_locked = false;
+    motion::ModifyLock _modify_lock;
 };
 
 }  // namespace stackchan::motion

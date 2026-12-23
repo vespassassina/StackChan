@@ -10,6 +10,8 @@ namespace stackchan::motion {
 inline constexpr float kServoMaxSpeed = 350.f;  // 35 deg/s
 inline constexpr float kServoMaxAccel = 350.f;  // 35 deg/s^2: one second to top speed
 
+inline constexpr float kWallBrake = 6000.f;  // 600 deg/s^2: braking allowed to stay inside the angle limits
+
 struct RateLimiter {
     float pos = 0, vel = 0;
 
@@ -44,6 +46,20 @@ struct RateLimiter {
             return;
         }
         pos = next;
+    }
+
+    // D-113: step, but never leave [lo, hi]. A mode change can cut the brake rate mid-move; near
+    // a limit the speed is then capped to what kWallBrake can stop, and the position is clamped.
+    void stepWithin(float target, float dt, float vmax, float amax, float lo, float hi)
+    {
+        step(target, dt, vmax, amax);
+        if (vel != 0.f) {
+            const float room = vel > 0 ? hi - pos : pos - lo;
+            const float cap  = room > 0 ? std::sqrt(2.f * kWallBrake * room) : 0.f;
+            if (std::fabs(vel) > cap) vel = vel > 0 ? cap : -cap;
+        }
+        if (pos > hi) { pos = hi; if (vel > 0) vel = 0; }
+        if (pos < lo) { pos = lo; if (vel < 0) vel = 0; }
     }
 };
 

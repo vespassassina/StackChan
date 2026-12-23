@@ -132,12 +132,17 @@ void Motion::setAutoAngleSyncEnabled(bool enabled)
     _pitch_servo->setAutoAngleSyncEnabled(enabled);
 }
 
-void Motion::setModifyLock(bool locked)
+bool Motion::lockModify(motion::LockOwner who)
 {
-    _is_modify_locked = locked;
+    return _modify_lock.acquire(who);
+}
+
+void Motion::unlockModify(motion::LockOwner who)
+{
+    _modify_lock.release(who);
 }
 
 bool Motion::isModifyLocked()
 {
-    return _is_modify_locked;
+    return _modify_lock.locked();
 }
