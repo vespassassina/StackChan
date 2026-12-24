@@ -672,6 +672,9 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
 
     if (strcmp(status, Lang::Strings::ERROR) == 0) {
         stackchan::leds::playCue(stackchan::leds::Cue::Error);
+        // A failed connection keeps the error on screen and never reports standby:
+        // without this the "thinking" pulse from CONNECTING would run for ever.
+        stackchan::leds::setPhase(stackchan::leds::Phase::Idle);
     }
 
     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
