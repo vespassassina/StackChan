@@ -719,6 +719,14 @@ static void _stackchan_update_task(void* param)
         }
         stackchan::cards::pomodoroTick();
 
+        // The way out to the launcher must not wait for the server: xiaozhi only reports
+        // "ready" after it has reached the brain, which may be down for hours.
+        if (!view::is_home_indicator_created() && GetStackChan().hasAvatar()) {
+            // Swipe up from the bottom edge opens the home menu (a warm reboot into the launcher).
+            view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
+        }
+        view::update_home_indicator();
+
         if (!hal_bridge::is_xiaozhi_ready()) {
             continue;
         }
@@ -726,14 +734,11 @@ static void _stackchan_update_task(void* param)
         if (!is_setup_done) {
             // Setup when xiaozhi ready
             GetHAL().startSntp();
-            // Swipe up from the bottom edge opens the home menu (a warm reboot into the launcher).
-            view::create_home_indicator([]() { GetHAL().requestWarmReboot(0); }, 0x81DBBD, 0x134233);
             view::create_status_bar(0x81DBBD, 0x134233);
             is_setup_done = true;
             // Ready: rainbow, no spoken hello.
             stackchan::leds::playRainbow();
         }
-        view::update_home_indicator();
         view::update_status_bar();
         _update_night_mode();
     }
