@@ -234,3 +234,8 @@ add_executable(velocity_track_test velocity_track_test.cpp)
 target_include_directories(velocity_track_test PRIVATE ../main)
 target_compile_features(velocity_track_test PRIVATE cxx_std_17)
 add_test(NAME velocity_track_test COMMAND $<TARGET_FILE:velocity_track_test>)
+
+add_executable(head_anchor_test head_anchor_test.cpp)
+target_include_directories(head_anchor_test PRIVATE ../main)
+target_compile_features(head_anchor_test PRIVATE cxx_std_17)
+add_test(NAME head_anchor_test COMMAND $<TARGET_FILE:head_anchor_test>)

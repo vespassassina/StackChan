@@ -8,13 +8,15 @@
 #include "../motion/gesture_steps.h"
 #include <hal/hal.h>
 #include "stackchan/tracking/face_tracking_service.h"
+#include "stackchan/tracking/head_anchor.h"
 #include <cstdint>
 #include <vector>
 
 namespace stackchan {
 
 /**
- * @brief Plays one head gesture (nod, shake, think, surprise), then returns the head to rest.
+ * @brief Plays one head gesture (nod, shake, think, surprise), then returns the head to rest,
+ * or to the pose it was commanded to hold (D-121).
  *
  * It locks motion modifiers (idle look-around) while it plays and unlocks at the end.
  * Only one gesture runs at a time; check tryBegin() before adding one.
@@ -67,12 +69,19 @@ public:
 
         if (now < _step_until) return;
 
+        const auto target = motion.getTargetAngles();
+        _pose.beforeStep({target.x, target.y});
+
         if (_next < _steps.size()) {
             auto& s = _steps[_next++];
             motion.moveWithSpeed(s.yaw, s.pitch, s.speed);
+            const auto sent = motion.getTargetAngles();
+            _pose.sent({sent.x, sent.y});
             _step_until = now + s.holdMs;
         } else {
-            motion.moveWithSpeed(motion::kRestYaw, motion::kRestPitch, 160);
+            const auto back = tracking::headAnchored() ? _pose.home()
+                                                       : tracking::Pose{motion::kRestYaw, motion::kRestPitch};
+            motion.moveWithSpeed(back.yaw, back.pitch, 160);
             finish(stackchan, _ownLock);
         }
     }
@@ -89,6 +98,7 @@ private:
 
     inline static bool _active = false;
     std::vector<motion::GestureStep> _steps;
+    tracking::GesturePose _pose;
     size_t _next         = 0;
     bool _started        = false;
     bool _ownLock        = false;

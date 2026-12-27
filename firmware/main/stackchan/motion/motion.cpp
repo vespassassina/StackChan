@@ -114,6 +114,11 @@ uitk::Vector2i Motion::getCurrentAngles()
     return uitk::Vector2i(_yaw_servo->getCurrentAngle(), _pitch_servo->getCurrentAngle());
 }
 
+uitk::Vector2i Motion::getTargetAngles()
+{
+    return uitk::Vector2i(_yaw_servo->getTargetAngle(), _pitch_servo->getTargetAngle());
+}
+
 void Motion::setTorqueEnabled(bool enabled)
 {
     _yaw_servo->setTorqueEnabled(enabled);

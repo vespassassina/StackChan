@@ -111,6 +111,8 @@ void Hal::xiaozhi_mcp_init()
                        [this](const PropertyList& properties) -> ReturnValue {
                            auto dir   = properties["direction"].value<std::string>();
                            int amount = properties["amount"].value<int>();
+                           if (dir == "center") stackchan::tracking::releaseHead();  // back to normal
+                           else stackchan::tracking::anchorHead();
                            stackchan::tracking::holdOff(8000);
                            LvglLockGuard lock;
                            auto& motion = GetStackChan().motion();
@@ -143,7 +145,7 @@ void Hal::xiaozhi_mcp_init()
 
                            mclog::tagInfo(_tag, "motion set_angles: yaw: {}, pitch: {}, speed: {}", yaw, pitch, speed);
 
-                           stackchan::tracking::holdOff(8000);
+                           stackchan::tracking::anchorHead();
                            LvglLockGuard lock;
 
                            auto& motion = GetStackChan().motion();
@@ -187,6 +189,7 @@ void Hal::xiaozhi_mcp_init()
                            float x = properties["x"].value<int>() / 100.0f;
                            float y = properties["y"].value<int>() / 100.0f;
                            int sp  = properties["speed"].value<int>();
+                           stackchan::tracking::anchorHead();
                            LvglLockGuard lock;
                            GetStackChan().motion().lookAtNormalized(x, y, sp);
                            return true;
@@ -196,6 +199,7 @@ void Hal::xiaozhi_mcp_init()
                        "Find and center on user's face (up to 12 s); returns found/centered/offset JSON.",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
                            using namespace stackchan::tracking;
+                           releaseHead();
                            setFaceTracking(true);
                            requestFaceSearch();
                            LookAtMe wait;
@@ -220,6 +224,7 @@ void Hal::xiaozhi_mcp_init()
                        PropertyList({Property("action", kPropertyTypeString, std::string("start"))}),
                        [](const PropertyList& properties) -> ReturnValue {
                            auto a = properties["action"].value<std::string>();
+                           if (a != "stop") stackchan::tracking::releaseHead();
                            return stackchan::tracking::setFaceTracking(a != "stop");
                        });
 
@@ -405,6 +410,7 @@ void Hal::xiaozhi_mcp_init()
     mcp_server.AddTool("self.robot.search_face",
                        "Sweep room to find and track a face.",
                        PropertyList(), [](const PropertyList&) -> ReturnValue {
+                           stackchan::tracking::releaseHead();
                            stackchan::tracking::setFaceTracking(true);
                            stackchan::tracking::requestFaceSearch();
                            return true;

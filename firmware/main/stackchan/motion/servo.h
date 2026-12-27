@@ -71,6 +71,12 @@ public:
      */
     virtual int getCurrentAngle();
 
+    /** Where the servo was last told to go (within its limits), moving or not. */
+    int getTargetAngle()
+    {
+        return static_cast<int>(_angle_anim.end);
+    }
+
     /**
      * @brief
      *

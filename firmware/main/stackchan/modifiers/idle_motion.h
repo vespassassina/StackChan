@@ -7,6 +7,7 @@
 #include "../modifiable.h"
 #include "../utils/random.h"
 #include "gesture.h"
+#include "../tracking/face_tracking_service.h"
 #include "idle_params.h"
 #include "../sensors/light_state.h"
 #include <smooth_ui_toolkit.hpp>
@@ -56,6 +57,10 @@ public:
         if (_revert_face_at && now >= _revert_face_at) {
             _revert_face_at = 0;
             stackchan.avatar().setEmotion(avatar::Emotion::Neutral);
+        }
+        if (tracking::headAnchored()) {  // D-121: a commanded pose is not wandered away from
+            _has_pending = false;
+            return;
         }
 
         // Eyes-lead-head: execute the queued servo move 200 ms after the gaze shifted.

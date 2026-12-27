@@ -154,6 +154,7 @@ public:
 
     bool isMoving();
     uitk::Vector2i getCurrentAngles();
+    uitk::Vector2i getTargetAngles();
     int getCurrentYawAngle();
     int getCurrentPitchAngle();
     void setTorqueEnabled(bool enabled);

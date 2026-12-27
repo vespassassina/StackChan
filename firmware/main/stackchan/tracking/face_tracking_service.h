@@ -28,6 +28,11 @@ void idleTick(bool conversing);
 // Ask the tracker to sweep the room for a face (also runs at boot and on wake word).
 void requestFaceSearch();
 
+// D-121: keep the head where a command put it, until released (look at me, search, track) or 10 minutes.
+void anchorHead();
+void releaseHead();
+bool headAnchored();
+
 struct FaceState {
     bool  tracking;
     bool  seen;       // a face in the last frame

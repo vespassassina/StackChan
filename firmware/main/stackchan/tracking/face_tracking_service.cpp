@@ -1,4 +1,5 @@
 #include "face_tracking_service.h"
+#include "head_anchor.h"
 #include <stackchan/sensors/light_state.h>
 #include "face_pid.h"
 #include "detection_filter.h"
@@ -35,6 +36,7 @@ static const char* TAG = "face_track";
 static std::atomic<bool> g_run{false};
 static std::atomic<bool> g_alive{false};
 static std::atomic<int64_t> g_holdUntil{0};
+static HeadAnchor g_anchor;  // D-121
 static std::atomic<bool> g_ownsLock{false};  // D-057: a gesture may play over tracking
 static std::atomic<int64_t> g_scanStart{0};    // esp_timer us the scan began; 0 = no scan running
 
@@ -45,7 +47,7 @@ static void scanTick(void*)
     static int64_t lastStart = 0, lastTick = 0;
     static ScanSmoother yaw, pitch;
     int64_t start = g_scanStart.load();
-    if (!start) { lastStart = 0; return; }
+    if (!start || g_anchor.active(esp_timer_get_time())) { lastStart = 0; return; }
     int64_t now = esp_timer_get_time();
     auto& m     = GetStackChan().motion();
     if (start != lastStart) {  // a new scan: begin from where the head is
@@ -69,7 +71,7 @@ static VelocityTrack g_vel;
 static std::mutex g_velMu;
 static void velTick(void*)
 {
-    if (g_scanStart.load()) return;  // a scan owns the head
+    if (g_scanStart.load() || g_anchor.active(esp_timer_get_time())) return;  // a scan or a command owns the head
     VelTarget t;
     {
         std::lock_guard<std::mutex> lk(g_velMu);
@@ -319,7 +321,7 @@ static void task(void*)
             const bool listening = Application::GetInstance().GetDeviceState() == kDeviceStateListening;
             if (g_search.exchange(false)) {  // explicit request only; speech must not start a scan
                 // Already on a face: stay on it (an interaction must not scan away from the user).
-                searching   = !seen;
+                searching   = !seen && !g_anchor.active(now);
                 searchStart = now;
                 bestSize    = 0;
             }
@@ -348,7 +350,10 @@ static void task(void*)
             auto& mCur             = GetStackChan().motion();
             const int curYaw       = mCur.getCurrentYawAngle();
             const int curPitch     = mCur.getCurrentPitchAngle();
-            const bool canTrack    = !searching && now >= g_holdUntil.load();  // allow MotionGrid even when proxNear so hand-following works (D-083)
+            const bool anchored    = g_anchor.active(now);
+            if (anchored) searching = false;  // a commanded pose ends any scan
+            const bool held        = anchored || now < g_holdUntil.load();
+            const bool canTrack    = !searching && !held;  // allow MotionGrid even when proxNear so hand-following works (D-083)
             // D-092: objects count only when near (proximity sensor). Far motion never takes the head.
             const bool prox        = stackchan::sensors::proxNear.load();
             const auto mot         = (canTrack && prox) ? motionGrid.updateGrid(rawGrid, curYaw, curPitch, now, seen, ex, ey,
@@ -413,7 +418,7 @@ static void task(void*)
                 cue != LockCue::None) {
                 stackchan::sensors::pendingLockCue.store((uint8_t)cue, std::memory_order_relaxed);
             }
-            const auto revisit     = memory.step(now, !interacting && !searching && !motControl && now >= g_holdUntil.load(), seen || coast);
+            const auto revisit     = memory.step(now, !interacting && !searching && !motControl && !held, seen || coast);
             // Stick to the face's spot until it has been unseen for > 60 s (gone).
             const bool engaged     = seen || coast || searching || motControl || revisit.dwelling ||
                                  (lastSeenAt && now - lastSeenAt < kRevisitAfterUs);
@@ -427,8 +432,8 @@ static void task(void*)
                     g_ownsLock   = false;
                 }
             }
-            g_scanStart = (searching && now >= g_holdUntil.load()) ? searchStart : 0;
-            if (now < g_holdUntil.load()) {
+            g_scanStart = (searching && !held) ? searchStart : 0;
+            if (held) {
                 // the LLM asked for a head pose: leave it alone
             } else if (searching) {
                 ScanPose p;
@@ -606,5 +611,14 @@ void idleTick(bool conversing)
 }
 
 void requestFaceSearch() { g_search = true; }
+
+void anchorHead()
+{
+    g_anchor.set(esp_timer_get_time());
+    g_scanStart = 0;  // stop a running scan now, not at the next frame
+    noteActivity();
+}
+void releaseHead() { g_anchor.release(); }
+bool headAnchored() { return g_anchor.active(esp_timer_get_time()); }
 
 }  // namespace stackchan::tracking
