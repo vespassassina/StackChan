@@ -286,6 +286,9 @@ public:
     void clearWarmRebootRequest();
     [[noreturn]] void requestAppSetup();
     bool consumeAppSetupRequest();
+    [[noreturn]] void requestHotspotSetup();
+    bool isHotspotSetupRequested();
+    bool consumeHotspotSetupRequest();
 
     /* --------------------------------- Network -------------------------------- */
     void startWifiInBackground();

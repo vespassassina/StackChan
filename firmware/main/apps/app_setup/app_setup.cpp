@@ -54,6 +54,7 @@ void AppSetup::onOpen()
                   _need_warm_reset = true;
                   _worker          = std::make_unique<WifiSetupWorker>();
               }},
+             {"Phone hotspot", [&]() { GetHAL().requestHotspotSetup(); }},
              {"Web setup",
               [&]() {
                   _destroy_menu = true;

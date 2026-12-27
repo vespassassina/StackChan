@@ -121,6 +121,7 @@ private:
         std::unique_ptr<uitk::lvgl_cpp::Label> label_android;
         std::unique_ptr<uitk::lvgl_cpp::Button> btn_next;
         std::unique_ptr<uitk::lvgl_cpp::Button> btn_quit;
+        std::unique_ptr<uitk::lvgl_cpp::Button> btn_hotspot;
         std::unique_ptr<uitk::lvgl_cpp::Label> info;
         bool next_clicked = false;
         bool quit_clicked = false;
@@ -135,6 +136,7 @@ private:
             label_android.reset();
             btn_next.reset();
             btn_quit.reset();
+            btn_hotspot.reset();
             info.reset();
             next_clicked = false;
             quit_clicked = false;
@@ -375,6 +377,26 @@ private:
     Act _act   = Act::None;
     int _stage = 0;  // 0 IP, 1 mask, 2 gateway, 3 DNS
     std::string _ip, _mask, _gw, _dns, _error;
+};
+
+/**
+ * Wi-Fi setup without the M5 App: the robot opens its own network and serves a page for the home
+ * Wi-Fi. Only started on a fresh boot (Hal::requestHotspotSetup); leaving it reboots.
+ */
+class HotspotSetupWorker : public WorkerBase {
+public:
+    HotspotSetupWorker();
+    void update() override;
+
+private:
+    void finish();
+
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::unique_ptr<uitk::lvgl_cpp::Label> _title, _info;
+    std::unique_ptr<uitk::lvgl_cpp::Qrcode> _qr;
+    std::unique_ptr<uitk::lvgl_cpp::Button> _back;
+    bool _started      = false;
+    bool _back_clicked = false;
 };
 
 /** Setup > Wi-Fi > Web setup: QR for the phone page; the server lives while this screen is open. */

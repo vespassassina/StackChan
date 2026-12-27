@@ -106,19 +106,27 @@ void WifiSetupWorker::update_state()
 
                 data.btn_next = std::make_unique<Button>(lv_screen_active());
                 apply_button_common_style(*data.btn_next);
-                data.btn_next->align(LV_ALIGN_CENTER, 72, 91);
-                data.btn_next->setSize(112, 42);
+                data.btn_next->align(LV_ALIGN_CENTER, 106, 91);
+                data.btn_next->setSize(96, 42);
                 data.btn_next->label().setText("Next");
                 data.btn_next->onClick().connect([this]() { _state_app_download_data.next_clicked = true; });
 
                 data.btn_quit = std::make_unique<Button>(lv_screen_active());
                 apply_button_common_style(*data.btn_quit);
-                data.btn_quit->align(LV_ALIGN_CENTER, -72, 91);
-                data.btn_quit->setSize(112, 42);
+                data.btn_quit->align(LV_ALIGN_CENTER, -106, 91);
+                data.btn_quit->setSize(96, 42);
                 data.btn_quit->setBgColor(lv_color_hex(0xD4D9E0));
                 data.btn_quit->label().setText("Back");
                 data.btn_quit->label().setTextColor(lv_color_hex(0x525064));
                 data.btn_quit->onClick().connect([this]() { _state_app_download_data.quit_clicked = true; });
+
+                // Without the M5 app: the robot's own hotspot.
+                data.btn_hotspot = std::make_unique<Button>(lv_screen_active());
+                apply_button_common_style(*data.btn_hotspot);
+                data.btn_hotspot->align(LV_ALIGN_CENTER, 0, 91);
+                data.btn_hotspot->setSize(96, 42);
+                data.btn_hotspot->label().setText(LV_SYMBOL_WIFI " Phone");
+                data.btn_hotspot->onClick().connect([]() { GetHAL().requestHotspotSetup(); });
             }
 
             if (_state_app_download_data.quit_clicked) {

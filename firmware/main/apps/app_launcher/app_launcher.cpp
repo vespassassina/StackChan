@@ -27,7 +27,9 @@ void AppLauncher::onLauncherOpen()
 
     LvglLockGuard lock;
 
-    if (!_startup_checked && GetHAL().consumeAppSetupRequest()) {
+    if (!_startup_checked && GetHAL().consumeHotspotSetupRequest()) {
+        _startup_worker = std::make_unique<setup_workers::HotspotSetupWorker>();
+    } else if (!_startup_checked && GetHAL().consumeAppSetupRequest()) {
         mclog::tagInfo(getAppInfo().name, "resume App setup after network/binding failure");
         _startup_worker = std::make_unique<setup_workers::WifiSetupWorker>();
     } else if (!_startup_checked && !GetHAL().isAppConfiged()) {

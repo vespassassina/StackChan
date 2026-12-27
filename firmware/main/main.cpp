@@ -32,6 +32,7 @@ extern "C" void app_main(void)
 
     if (!skip_mooncake) {
         stackchan::sensors::botMode.store(false);  // Home and Setup: sensors off until a bot app opens (D-045)
+        const bool hotspot_setup = GetHAL().isHotspotSetupRequested();
         // Install apps
         GetMooncake().installApp(std::make_unique<AppLauncher>());
         hal_toggles::register_app_id(hal_toggles::App::AiAgent,
@@ -40,7 +41,9 @@ extern "C" void app_main(void)
         GetMooncake().installApp(std::make_unique<AppSetup>());
 
         // Wi-Fi always on, even before the AI agent starts.
-        GetHAL().startWifiInBackground();
+        if (!hotspot_setup) {
+            GetHAL().startWifiInBackground();
+        }
 
         // Main loop
         while (1) {
