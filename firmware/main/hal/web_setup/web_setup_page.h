@@ -26,6 +26,9 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 button{min-height:44px;min-width:44px;padding:0 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
 button.save{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.acts>button:not(#b_test){flex:1}
+.status{text-align:center}.status>:not(:empty){display:block;margin-top:8px}
 .pill{font:13px "JetBrains Mono",ui-monospace,monospace;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 .pill.ok{color:var(--accent-text)}.pill.no{color:var(--bad)}
 .sw{display:flex;align-items:center;justify-content:space-between;min-height:44px}
@@ -34,20 +37,24 @@ button:disabled{opacity:.5}
 .code{font:600 36px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.2em;text-align:center}
 .code:not(:empty){margin-top:12px}
 a{color:var(--accent-text);display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+summary{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:8px;color:var(--muted);font-size:14px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+details[open]>summary{color:var(--text)}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;background:var(--accent-subtle);color:var(--accent-text);font-size:12px}
 </style></head><body>
 <h1><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="3"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><path d="M12 3v3"/></svg>StackChan <span class="tag" id="ip"></span></h1>
 
 <div class="card" id="brain"><h2 title="Brain & OTA: firmware/config OTA endpoint and optional AgentChan host"><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-4 4 4 4 0 0 0-3 6 4 4 0 0 0 3 6 4 4 0 0 0 8 0 4 4 0 0 0 3-6 4 4 0 0 0-3-6 4 4 0 0 0-4-4z"/></svg>Brain &amp; OTA</h2>
-<label title="Full HTTP/HTTPS OTA endpoint (empty resets to default)">OTA endpoint</label><input id="b_ota_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="http://192.168.1.10:8099/xiaozhi/ota/">
-<label title="AgentChan address. Leave empty and press Pair to find it">Brain host</label><input id="b_host" inputmode="url" autocapitalize="none" spellcheck="false">
-<div class="row"><div><label title="Pairing API">API port</label><input id="b_port" inputmode="numeric"></div><div><label title="OTA port (used if OTA endpoint is empty)">OTA port</label><input id="b_ota" inputmode="numeric"></div></div>
-<label>OTA path</label><input id="b_path" autocapitalize="none" spellcheck="false">
-<label>Token</label><input id="b_tok" autocapitalize="none" spellcheck="false" placeholder="">
-<div class="bar"><button id="b_test" title="Test OTA"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button><button class="save" id="b_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>Save</button><span class="pill" id="b_res"></span></div>
-<div class="bar"><button class="save" id="p_go" title="Pair with AgentChan. Empty host: find it"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5 5 0 0 1 7 7l-2 2M14 18l-2 2a5 5 0 0 1-7-7l2-2"/></svg>Pair</button><button id="p_x" title="Cancel pairing" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="pill" id="p_res"></span></div>
+<label title="Address of the AgentChan computer. Empty and Pair: find it">Brain IP</label><input id="b_host" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="192.168.1.10">
+<div class="bar acts"><button class="save" id="p_go" title="Pair with AgentChan. Empty host: find it"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5 5 0 0 1 7 7l-2 2M14 18l-2 2a5 5 0 0 1-7-7l2-2"/></svg>Pair</button><button id="p_x" title="Cancel pairing" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Cancel</button><button id="b_save" title="Save"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7"/></svg>Save</button><button id="b_test" title="Test OTA"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></button></div>
+<div class="status"><span class="pill" id="p_res"></span><span class="pill" id="b_res"></span></div>
 <div class="code" id="p_code" title="Enter this code in AgentChan"></div>
-<a id="p_link" target="_blank" rel="noopener" title="Open AgentChan to enter the code" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>AgentChan</a></div>
+<a id="p_link" target="_blank" rel="noopener" title="Open AgentChan to enter the code" hidden><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>AgentChan</a>
+<details><summary title="Ports, path, token"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"/></svg>Advanced</summary>
+<label title="Empty = built from the Brain IP">OTA endpoint</label><input id="b_ota_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="automatic">
+<div class="row"><div><label title="Pairing API">API port</label><input id="b_port" inputmode="numeric"></div><div><label title="OTA port">OTA port</label><input id="b_ota" inputmode="numeric"></div></div>
+<label>OTA path</label><input id="b_path" autocapitalize="none" spellcheck="false">
+<label>Token</label><input id="b_tok" autocapitalize="none" spellcheck="false" placeholder=""></details></div>
 
 <div class="card" id="voice"><h2 title="Xiaozhi Voice: websocket endpoint (empty = use OTA reply)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Xiaozhi Voice</h2>
 <label title="ws:// or wss:// endpoint; empty uses URL from OTA">Server URL</label><input id="v_url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="ws://192.168.1.10:8099/xiaozhi/v1/">
@@ -130,7 +137,19 @@ async function load(){
   $('v_url').value=s.voice.url;$('v_tok').placeholder=s.voice.token_set?'saved':'';
   apiView(s.api);$('d_br').value=s.screen.brightness;fill(s);
 }
-function brainView(b){$('b_ota_url').value=b.ota_url||'';$('b_host').value=b.host;$('b_port').value=b.port;$('b_ota').value=b.ota_port;$('b_path').value=b.ota_path;$('b_tok').placeholder=b.token_set?'saved':''}
+function brainView(b){
+  const u=(b.ota_url||'').match(/^http:\/\/([^\/:]+):(\d+)\/xiaozhi\/ota\/$/);
+  const host=b.host||(u?u[1]:''),ota=!b.host&&u?+u[2]:b.ota_port;
+  $('b_host').value=host;$('b_port').value=b.port;$('b_ota').value=ota;$('b_path').value=b.ota_path;$('b_tok').placeholder=b.token_set?'saved':'';
+  $('b_ota_url').value=host&&b.ota_url==='http://'+host+':'+ota+b.ota_path?'':b.ota_url||'';
+}
+// Only the IP is needed; a pasted port or URL is taken apart.
+function tidyHost(){
+  const m=$('b_host').value.trim().replace(/^[a-z]+:\/\//i,'').match(/^([^\/:]*)(?::(\d+))?/);
+  $('b_host').value=m[1];if(m[2])$('b_port').value=$('b_ota').value=m[2];
+}
+$('b_host').oninput=()=>$('b_ota_url').value='';
+$('b_host').onchange=tidyHost;
 let pt;
 function pairView(p){
   const run=p.step==='searching'||p.step==='waiting';
@@ -138,7 +157,7 @@ function pairView(p){
   $('p_code').textContent=p.step==='waiting'?p.code:'';
   $('p_link').hidden=p.step!=='waiting';$('p_link').href='http://'+p.host+':'+p.port+'/#settings/robots';
   const why={expired:'code expired',busy:'brain busy',unreachable:'brain unreachable'};
-  const t={searching:'searching…',waiting:'waiting for the code',notfound:'no brain found, type the host',paired:'paired '+p.device+', restart robot',failed:why[p.why]||'failed'};
+  const t={searching:'searching…',waiting:'waiting for the code',notfound:'no brain found, type its IP',paired:'paired '+p.device+', restart robot',failed:why[p.why]||'failed'};
   const e=$('p_res');e.textContent=t[p.step]||'';e.className='pill '+(p.step==='paired'?'ok':p.step==='failed'||p.step==='notfound'?'no':'');
   clearTimeout(pt);if(run)pt=setTimeout(pairPoll,1000);
   if(p.step==='paired')api('state').then(s=>{if(s.brain)brainView(s.brain)});
@@ -152,13 +171,13 @@ function apiView(a){
   $('a_state').textContent=a.tripped?'off, 3 bad tokens':(a.on?'on':'off');$('a_state').className='pill '+(a.on?'ok':a.tripped?'no':'');
   $('a_ep').textContent=a.on?'POST http://'+a.addr+'/mcp':'';$('a_tok').textContent=a.on?a.token:'';
 }
-const bodyB=()=>({ota_url:$('b_ota_url').value.trim(),host:$('b_host').value.trim(),port:+$('b_port').value,ota_port:+$('b_ota').value,ota_path:$('b_path').value.trim(),token:$('b_tok').value.trim()});
+const bodyB=()=>(tidyHost(),{ota_url:$('b_ota_url').value.trim(),host:$('b_host').value.trim(),port:+$('b_port').value,ota_port:+$('b_ota').value,ota_path:$('b_path').value.trim(),token:$('b_tok').value.trim()});
 const bodyV=()=>({url:$('v_url').value.trim(),token:$('v_tok').value.trim()});
 async function act(btn,res_id,path,body,okText){busy(btn,1);$(res_id).textContent='…';$(res_id).className='pill';try{res(res_id,await api(path,body),okText)}catch(e){res(res_id,{error:'no answer'})}busy(btn,0)}
-$('b_test').onclick=()=>act('b_test','b_res','brain/test',bodyB(),'reachable');
-$('b_save').onclick=()=>act('b_save','b_res','brain/save',bodyB(),'saved');
+$('b_test').onclick=()=>($('p_res').textContent='',act('b_test','b_res','brain/test',bodyB(),'reachable'));
+$('b_save').onclick=()=>($('p_res').textContent='',act('b_save','b_res','brain/save',bodyB(),'saved'));
 $('p_go').onclick=async()=>{
-  busy('p_go',1);
+  busy('p_go',1);$('b_res').textContent='';
   try{const r=await api('pair/start',bodyB());if(r.ok)await pairPoll();else res('p_res',r)}catch(e){res('p_res',{error:'no answer'})}
   busy('p_go',0)
 };

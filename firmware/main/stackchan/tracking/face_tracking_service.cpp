@@ -165,6 +165,7 @@ static void task(void*)
 {
     g_alive = true;
     ESP_LOGI(TAG, "task started");
+    while (!GetStackChan().hasMotion()) vTaskDelay(pdMS_TO_TICKS(50));  // MCP init starts us before servo_init
     auto* buf = (uint8_t*)heap_caps_malloc(kW * kH * 3, MALLOC_CAP_SPIRAM);
     if (!buf) {
         ESP_LOGE(TAG, "no PSRAM for frame buffer; tracking off");

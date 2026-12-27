@@ -417,8 +417,8 @@ esp_err_t postHandler(httpd_req_t* req)
         if (!host.empty()) {
             std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
             if (!why.empty()) return err(req, "200 OK", why);
-            if (!agentchan_link::saveManual(host, port, ota, opath, tok))
-                return err(req, "200 OK", "not paired: press Pair, or clear Brain host to save the URL only");
+            // Not paired yet: nothing to update, the OTA URL below is all there is to save.
+            agentchan_link::saveManual(host, port, ota, opath, tok);
             // Re-apply explicit ota_url in case it differs from http://host:ota/path (e.g. https://).
             if (!otaUrl.empty()) {
                 Settings wifi("wifi", true);

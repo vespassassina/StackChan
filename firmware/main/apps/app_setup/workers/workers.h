@@ -340,9 +340,7 @@ public:
 private:
     enum class View { Home, Searching, NotFound, Entry, Waiting, Paired, Failed };
     enum class Act { None, Find, Type, Redraw, Go, Cancel, Forget, Back, Edit };
-    enum class Stage { Host, BrainPort, VoicePort, Path };
     void build(View v);
-    std::string& field();
     void addText(const std::string& text, const lv_font_t* font, int width);
     void addButton(const std::string& text, int w, int h, std::function<void()> onClick);
 
@@ -352,8 +350,6 @@ private:
     View _view = View::Home;
     Act _act   = Act::None;
     std::string _typed, _code, _saved_label, _fail_text;
-    std::string _bport = "8099", _vport = "8099", _path = "/xiaozhi/ota/";
-    Stage _stage = Stage::Host;
     bool _edit   = false;  // true: change the server of an existing pairing, no new code
 };
 
