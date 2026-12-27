@@ -448,6 +448,13 @@ esp_err_t postHandler(httpd_req_t* req)
         }
         return okReply(req);
     }
+    if (path == "/api/api/rpc") {  // the Test button: the same request the LAN endpoint takes
+        std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_PrintUnformatted(j.get()), cJSON_free);
+        if (!text) return err(req, "400 Bad Request", "bad request body");
+        const local_api::Reply r = local_api::runRpc(text.get());
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, r.body.c_str());
+    }
     if (path == "/api/api") {
         auto* on = cJSON_GetObjectItem(j.get(), "on");
         local_api::setEnabled(cJSON_IsTrue(on));
@@ -575,7 +582,7 @@ void startServer()
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port      = 80;
     cfg.ctrl_port        = 32770;  // the Local API's server uses the default 32768
-    cfg.stack_size       = 10240;
+    cfg.stack_size       = 12288;  // tools run on this task
     cfg.max_open_sockets = 3;
     cfg.lru_purge_enable = true;
     cfg.uri_match_fn     = httpd_uri_match_wildcard;

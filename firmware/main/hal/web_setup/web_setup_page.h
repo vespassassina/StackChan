@@ -28,6 +28,7 @@ button.save{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .acts>button:not(#b_test){flex:1}
+.tool{border-top:1px solid var(--border);margin-top:8px;padding-top:8px}.tool .bar{margin-top:0;justify-content:space-between}.tool input{margin-top:8px}.tool .pill{display:block}
 .status{text-align:center}.status>:not(:empty){display:block;margin-top:8px}
 .pill{font:13px "JetBrains Mono",ui-monospace,monospace;color:var(--muted);min-width:0;overflow-wrap:anywhere}
 .pill.ok{color:var(--accent-text)}.pill.no{color:var(--bad)}
@@ -63,7 +64,9 @@ details[open]>summary{color:var(--text)}
 
 <div class="card" id="api"><h2 title="Robot API: the brain calls the robot here"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 6l-4 12"/></svg>Robot API</h2>
 <div class="sw"><span class="pill" id="a_state"></span><button id="a_sw" title="Switch"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></button></div>
-<div class="mono" id="a_ep"></div><div class="mono" id="a_tok"></div></div>
+<div class="mono" id="a_ep"></div><div class="mono" id="a_tok"></div>
+<div class="bar"><button id="a_test" title="Test each tool"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Test</button><span class="pill" id="a_res"></span></div>
+<div id="a_tools"></div></div>
 
 <div class="card" id="dev"><h2 title="Device"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Device</h2>
 <label title="Screen brightness">Brightness</label><input id="d_br" type="range" min="10" max="100" step="5">
@@ -186,6 +189,46 @@ $('v_test').onclick=()=>act('v_test','v_res','voice/test',bodyV(),'handshake ok'
 $('v_save').onclick=()=>act('v_save','v_res','voice/save',bodyV(),'saved');
 $('m5').onclick=()=>act('m5','m5_res','m5',{},'M5 cloud active');
 $('a_sw').onclick=async()=>{const on=$('a_state').textContent!=='on';apiView(await api('api',{on}))};
+const rpc=(method,params)=>api('api/rpc',{jsonrpc:'2.0',id:1,method,params});
+const why=r=>(r.error&&r.error.message)||r.error||'failed';
+function toolRow(t){
+  const p=(t.inputSchema&&t.inputSchema.properties)||{},keys=Object.keys(p);
+  const d=document.createElement('div');d.className='tool';
+  d.innerHTML='<div class="bar"><span class="mono"></span><button title="Run"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></button></div><span class="pill"></span>';
+  const name=d.querySelector('.mono'),b=d.querySelector('button'),out=d.querySelector('.pill');
+  name.textContent=t.name.replace(/^self\./,'');name.title=t.description||'';
+  let i;
+  if(keys.length){
+    i=document.createElement('input');i.placeholder=keys.join(', ');i.title='Arguments (JSON)';
+    d.insertBefore(i,out)
+  }
+  b.onclick=async()=>{
+    let args={};
+    try{if(i&&i.value.trim())args=JSON.parse(i.value)}catch(e){out.className='pill no';out.textContent='arguments: bad JSON';return}
+    b.disabled=true;out.className='pill';out.textContent='…';
+    try{
+      const r=await rpc('tools/call',{name:t.name,arguments:args}),c=r.result;
+      out.className='pill '+(c&&!c.isError?'ok':'no');
+      out.textContent=c?(c.content||[]).map(x=>x.text).join(' ')||'ok':why(r)
+    }catch(e){out.className='pill no';out.textContent='no answer'}
+    b.disabled=false
+  };
+  return d
+}
+$('a_test').onclick=async()=>{
+  busy('a_test',1);$('a_tools').textContent='';$('a_res').className='pill';$('a_res').textContent='…';
+  try{
+    let cursor='',n=0;
+    do{
+      const r=await rpc('tools/list',cursor?{cursor}:{});
+      if(!r.result)throw Error(why(r));
+      r.result.tools.forEach(x=>{$('a_tools').appendChild(toolRow(x));n++});
+      cursor=r.result.nextCursor||''
+    }while(cursor);
+    res('a_res',{ok:1},n+' tools')
+  }catch(e){res('a_res',{error:e.message})}
+  busy('a_test',0)
+};
 let t;$('d_br').oninput=e=>{clearTimeout(t);t=setTimeout(()=>api('screen',{brightness:+e.target.value}),200)};
 function fill(s){
   const d=s.device;$('d_idle').value=d.idle_min;$('d_chg').checked=d.charge_off;

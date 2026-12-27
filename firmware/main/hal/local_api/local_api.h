@@ -15,6 +15,14 @@ bool tripped();
 // Seconds left of the wrong-token lockout, 0 when not locked.
 int lockedSeconds();
 
+struct Reply {
+    int status;  // HTTP status
+    std::string body;
+};
+// Runs one JSON-RPC request with the LAN endpoint's rules (methods and blocked tools), without the token check.
+// The caller has already authenticated: the LAN handler by token, Web setup by its key.
+Reply runRpc(const std::string& body);
+
 void setEnabled(bool on);    // on: new token, saved, server started. off: server stopped.
 void startIfEnabled();       // call once at boot
 

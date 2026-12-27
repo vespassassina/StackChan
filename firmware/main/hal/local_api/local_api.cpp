@@ -134,36 +134,16 @@ esp_err_t mcpHandler(httpd_req_t* req)
         got += n;
     }
 
-    // Only tools/list and tools/call, with a numeric id. "initialize" would let a client repoint the camera's
-    // vision URL, and the photo tool sends images to the cloud, so neither is reachable here.
-    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> json(cJSON_Parse(body.c_str()), cJSON_Delete);
-    auto* method = json ? cJSON_GetObjectItem(json.get(), "method") : nullptr;
-    auto* id     = json ? cJSON_GetObjectItem(json.get(), "id") : nullptr;
-    if (!cJSON_IsString(method) || !cJSON_IsNumber(id)) return fail(req, "400 Bad Request", "{\"error\":\"need jsonrpc method and numeric id\"}");
-    std::string m = method->valuestring;
-    if (m != "tools/list" && m != "tools/call") return fail(req, "405 Method Not Allowed", "{\"error\":\"only tools/list and tools/call\"}");
-    if (m == "tools/call") {
-        auto* params = cJSON_GetObjectItem(json.get(), "params");
-        auto* name   = cJSON_IsObject(params) ? cJSON_GetObjectItem(params, "name") : nullptr;
-        const std::string n = cJSON_IsString(name) ? name->valuestring : "";
-        if (n == "self.camera.take_photo")
-            return fail(req, "403 Forbidden", "{\"error\":\"take_photo is not available locally\"}");
-        // A 4-symbol token must not be able to reboot the robot or point it at another firmware or asset URL.
-        if (n == "self.reboot" || n == "self.upgrade_firmware" || n == "self.assets.set_download_url")
-            return fail(req, "403 Forbidden", "{\"error\":\"this tool is not available locally\"}");
+    const Reply r = runRpc(body);
+    if (r.status == 200) {
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, r.body.c_str());
     }
-
-    auto pending = std::make_shared<Pending>();
-    // Run tools on this task, so the API answers in every app, not only while the voice app's main loop runs.
-    McpServer::SetInlineCalls(true);
-    McpServer::GetInstance().ParseMessage(body, [pending](const std::string& r) {
-        pending->reply = r;
-        xSemaphoreGive(pending->done);
-    });
-    if (xSemaphoreTake(pending->done, pdMS_TO_TICKS(kToolTimeoutMs)) != pdTRUE)
-        return fail(req, "504 Gateway Timeout", "{\"error\":\"tool did not answer\"}");
-    httpd_resp_set_type(req, "application/json");
-    return httpd_resp_sendstr(req, pending->reply.c_str());
+    const char* status = r.status == 403   ? "403 Forbidden"
+                         : r.status == 405 ? "405 Method Not Allowed"
+                         : r.status == 504 ? "504 Gateway Timeout"
+                                           : "400 Bad Request";
+    return fail(req, status, r.body.c_str());
 }
 
 bool haveIp()
@@ -230,6 +210,39 @@ void ensureWorker()
     if (!s_worker.exchange(true)) xTaskCreate(workerLoop, "local_api", 4096, nullptr, 3, nullptr);
 }
 }  // namespace
+
+Reply runRpc(const std::string& body)
+{
+    // Only tools/list and tools/call, with a numeric id. "initialize" would let a client repoint the camera's
+    // vision URL, and the photo tool sends images to the cloud, so neither is reachable here.
+    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> json(cJSON_Parse(body.c_str()), cJSON_Delete);
+    auto* method = json ? cJSON_GetObjectItem(json.get(), "method") : nullptr;
+    auto* id     = json ? cJSON_GetObjectItem(json.get(), "id") : nullptr;
+    if (!cJSON_IsString(method) || !cJSON_IsNumber(id)) return {400, "{\"error\":\"need jsonrpc method and numeric id\"}"};
+    std::string m = method->valuestring;
+    if (m != "tools/list" && m != "tools/call") return {405, "{\"error\":\"only tools/list and tools/call\"}"};
+    if (m == "tools/call") {
+        auto* params = cJSON_GetObjectItem(json.get(), "params");
+        auto* name   = cJSON_IsObject(params) ? cJSON_GetObjectItem(params, "name") : nullptr;
+        const std::string n = cJSON_IsString(name) ? name->valuestring : "";
+        if (n == "self.camera.take_photo")
+            return {403, "{\"error\":\"take_photo is not available locally\"}"};
+        // A 4-symbol token must not be able to reboot the robot or point it at another firmware or asset URL.
+        if (n == "self.reboot" || n == "self.upgrade_firmware" || n == "self.assets.set_download_url")
+            return {403, "{\"error\":\"this tool is not available locally\"}"};
+    }
+
+    auto pending = std::make_shared<Pending>();
+    // Run tools on this task, so the API answers in every app, not only while the voice app's main loop runs.
+    McpServer::SetInlineCalls(true);
+    McpServer::GetInstance().ParseMessage(body, [pending](const std::string& r) {
+        pending->reply = r;
+        xSemaphoreGive(pending->done);
+    });
+    if (xSemaphoreTake(pending->done, pdMS_TO_TICKS(kToolTimeoutMs)) != pdTRUE)
+        return {504, "{\"error\":\"tool did not answer\"}"};
+    return {200, pending->reply};
+}
 
 bool enabled()
 {
