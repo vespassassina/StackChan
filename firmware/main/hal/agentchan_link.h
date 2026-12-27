@@ -17,11 +17,13 @@ struct Status {
     std::string code;    // 6 digits while Waiting
     std::string device;  // name the admin gave, once Paired
     std::string host;    // brain address, once found
+    int port = 0;        // its HTTP port, once found
 };
 
 // Starts a pairing run in the background. Empty `typedHost`: look it up by mDNS.
 // `brainPort` is the brain's HTTP port (pairing API), `otaPort` the voice server's (xiaozhi OTA).
-void start(const std::string& typedHost, int brainPort = stackchan::pairing::kDefaultBrainPort,
+// False when nothing started: a run is still going (also just after cancel()), or no memory.
+bool start(const std::string& typedHost, int brainPort = stackchan::pairing::kDefaultBrainPort,
            int otaPort = stackchan::pairing::kSpeechOtaPort, const std::string& otaPath = stackchan::pairing::kDefaultOtaPath);
 // Edit the server of an existing pairing without re-pairing: the token stays.
 // False when there is no pairing or a field is not storable.

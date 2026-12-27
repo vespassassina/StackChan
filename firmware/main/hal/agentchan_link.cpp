@@ -143,6 +143,7 @@ void task(void* arg)
         return;
     }
     s.host = host;
+    s.port = port;
     ESP_LOGI(TAG, "brain at %s:%d", host.c_str(), port);
 
     sp::Client client([&](const std::string& path, const std::string& body) { return post(host, port, path, body); });
@@ -189,14 +190,15 @@ void task(void* arg)
 
 }  // namespace
 
-void start(const std::string& typedHost, int brainPort, int otaPort, const std::string& otaPath)
+bool start(const std::string& typedHost, int brainPort, int otaPort, const std::string& otaPath)
 {
     {
         std::lock_guard<std::mutex> l(g_mtx);
-        if (g_running) return;
-        g_running = true;
-        g_cancel  = false;
-        g_status  = Status();
+        if (g_running) return false;
+        g_running     = true;
+        g_cancel      = false;
+        g_status      = Status();
+        g_status.step = Step::Searching;  // a status() read before the task runs must not see Idle
     }
     auto* arg = new Args{typedHost, brainPort, otaPort, otaPath};
     if (xTaskCreate(task, "agentchan_pair", 8192, arg, 4, nullptr) != pdPASS) {
@@ -205,7 +207,9 @@ void start(const std::string& typedHost, int brainPort, int otaPort, const std::
         g_running = false;
         g_status.step = Step::Failed;
         g_status.why  = Why::Unreachable;
+        return false;
     }
+    return true;
 }
 
 bool setServer(const std::string& host, int brainPort, int otaPort, const std::string& otaPath)

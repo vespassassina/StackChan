@@ -17,13 +17,14 @@ int main()
     expect(!encodePairing(Pairing{"a;b", 80, "l", "t"}).size(), "field with separator is refused");
     expect(!encodePairing(Pairing{"h", 80, "l\n", "t"}).size(), "newline refused");
     expect(!encodePairing(Pairing{"h", 80, "l", ""}).size(), "empty token refused");
-    expect(otaUrl(p) == "http://192.168.1.20:8003/xiaozhi/ota/", "ota url");
+    expect(otaUrl(p) == "http://192.168.1.20:8099/xiaozhi/ota/", "ota url");
     expect(brainBase(Pairing{"h", 8080, "l", "t"}) == "http://h:8080", "brain base");
 
-    expect(isPairedOtaUrl("http://192.168.1.20:8003/xiaozhi/ota/", p), "own ota url recognised");
+    expect(kSpeechOtaPort == kDefaultBrainPort, "the brain serves OTA itself");
+    expect(isPairedOtaUrl("http://192.168.1.20:8099/xiaozhi/ota/", p), "own ota url recognised");
     expect(!isPairedOtaUrl("http://other/ota/", p), "foreign ota url not ours");
 
-    // v2: the voice (OTA) port is stored and editable; v1 strings still decode with 8003
+    // v2: the voice (OTA) port is stored and editable; v1 strings still decode with the default
     Pairing q{"10.0.0.5", 8099, "r", "tok", 9003};
     auto r2 = decodePairing(encodePairing(q));
     expect(r2 && r2->otaPort == 9003 && r2->port == 8099 && r2->token == "tok", "v2 round trip");
@@ -49,7 +50,7 @@ int main()
     expect(normalizePath("") == kDefaultOtaPath, "empty path -> default");
     expect(normalizePath("xiaozhi/ota/") == "/xiaozhi/ota/", "slash added");
     expect(normalizePath("/x/") == "/x/", "path kept");
-    expect(otaUrl(p) == "http://192.168.1.20:8003/xiaozhi/ota/", "default url unchanged");
+    expect(otaUrl(p) == "http://192.168.1.20:8099/xiaozhi/ota/", "default url unchanged");
 
     // json helpers
     expect(jsonString("{\"a\":\"x\",\"b\":\"y z\"}", "b") == "y z", "json string");

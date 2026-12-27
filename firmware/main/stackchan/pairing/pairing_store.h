@@ -13,7 +13,7 @@ struct Pairing {
     int port = 0;
     std::string label;
     std::string token;
-    int otaPort = 8003;                  // voice server (xiaozhi OTA) port; see kSpeechOtaPort
+    int otaPort = 8099;                  // voice server (xiaozhi OTA) port; see kSpeechOtaPort
     std::string otaPath = "/xiaozhi/ota/";  // see kDefaultOtaPath
 };
 
@@ -100,9 +100,10 @@ inline std::optional<Pairing> decodePairing(const std::string& s)
     return p;
 }
 
-// The brain's default HTTP port, and the speech server's OTA port on the same host.
+// The brain's default HTTP port. It serves the xiaozhi OTA endpoint and the voice socket itself
+// (D-118): 8003 is its legacy sidecar, which sends robots to the wrong voice port.
 constexpr int kDefaultBrainPort = 8099;
-constexpr int kSpeechOtaPort    = 8003;
+constexpr int kSpeechOtaPort    = kDefaultBrainPort;
 
 // The xiaozhi OTA endpoint on the speech server (same host as the brain).
 inline std::string otaUrl(const Pairing& p)

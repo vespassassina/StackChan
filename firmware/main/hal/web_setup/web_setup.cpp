@@ -340,6 +340,24 @@ std::string brainFields(cJSON* j, std::string* host, int* port, int* ota, std::s
     return "";
 }
 
+// The pairing run, for the page to poll. The code is what the person types into AgentChan.
+esp_err_t pairState(httpd_req_t* req)
+{
+    esp_err_t sent;
+    if (!authorised(req, &sent)) return sent;
+    static const char* const steps[] = {"idle", "searching", "notfound", "waiting", "paired", "failed"};
+    static const char* const whys[]  = {"", "expired", "busy", "unreachable"};
+    auto s   = agentchan_link::status();
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "step", steps[static_cast<int>(s.step)]);
+    cJSON_AddStringToObject(o, "why", whys[static_cast<int>(s.why)]);
+    cJSON_AddStringToObject(o, "code", s.code.c_str());
+    cJSON_AddStringToObject(o, "host", s.host.c_str());
+    cJSON_AddNumberToObject(o, "port", s.port);
+    cJSON_AddStringToObject(o, "device", s.device.c_str());
+    return send(req, "200 OK", o);
+}
+
 esp_err_t postHandler(httpd_req_t* req)
 {
     esp_err_t sent;
@@ -348,6 +366,22 @@ esp_err_t postHandler(httpd_req_t* req)
     Json j = readBody(req);
     if (!j) return err(req, "400 Bad Request", "bad request body");
 
+    if (path == "/api/pair/start") {  // empty host: find the brain by mDNS
+        std::string host = getStr(j.get(), "host"), opath;
+        int port = sp::kDefaultBrainPort, ota = sp::kSpeechOtaPort;
+        if (!host.empty()) {
+            std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
+            if (!why.empty()) return err(req, "200 OK", why);
+        } else {
+            opath = sp::kDefaultOtaPath;
+        }
+        if (!agentchan_link::start(host, port, ota, opath)) return err(req, "200 OK", "still busy, try again");
+        return okReply(req);
+    }
+    if (path == "/api/pair/cancel") {
+        agentchan_link::cancel();
+        return okReply(req);
+    }
     if (path == "/api/brain/test" || path == "/api/brain/save") {
         std::string otaUrl = getStr(j.get(), "ota_url");
         std::string host   = getStr(j.get(), "host");
@@ -383,7 +417,8 @@ esp_err_t postHandler(httpd_req_t* req)
         if (!host.empty()) {
             std::string why = brainFields(j.get(), &host, &port, &ota, &opath);
             if (!why.empty()) return err(req, "200 OK", why);
-            agentchan_link::saveManual(host, port, ota, opath, tok);
+            if (!agentchan_link::saveManual(host, port, ota, opath, tok))
+                return err(req, "200 OK", "not paired: press Pair, or clear Brain host to save the URL only");
             // Re-apply explicit ota_url in case it differs from http://host:ota/path (e.g. https://).
             if (!otaUrl.empty()) {
                 Settings wifi("wifi", true);
@@ -527,7 +562,8 @@ esp_err_t postHandler(httpd_req_t* req)
 
 esp_err_t stateOrPost(httpd_req_t* req)
 {
-    return req->method == HTTP_GET ? stateHandler(req) : postHandler(req);
+    if (req->method != HTTP_GET) return postHandler(req);
+    return std::string(req->uri) == "/api/pair" ? pairState(req) : stateHandler(req);
 }
 
 // ---- lifecycle: httpd_stop must not run in a handler or under the LVGL lock, so a short task does it ----
@@ -618,6 +654,7 @@ void stop()
         s_session.reset();
     }
     s_locked = false;
+    agentchan_link::cancel();  // leaving the screen ends a pairing started from the page
     xTaskCreate(stopTask, "web_stop", 3072, nullptr, 3, nullptr);
 }
 

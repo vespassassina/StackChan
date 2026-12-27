@@ -352,7 +352,7 @@ private:
     View _view = View::Home;
     Act _act   = Act::None;
     std::string _typed, _code, _saved_label, _fail_text;
-    std::string _bport = "8099", _vport = "8003", _path = "/xiaozhi/ota/";
+    std::string _bport = "8099", _vport = "8099", _path = "/xiaozhi/ota/";
     Stage _stage = Stage::Host;
     bool _edit   = false;  // true: change the server of an existing pairing, no new code
 };
