@@ -72,26 +72,21 @@ static std::mutex g_velMu;
 static void velTick(void*)
 {
     if (g_scanStart.load() || g_anchor.active(esp_timer_get_time())) return;  // a scan or a command owns the head
-    VelTarget t;
+    auto& m = GetStackChan().motion();
+    VelStep t;
     {
         std::lock_guard<std::mutex> lk(g_velMu);
-        t = g_vel.target(esp_timer_get_time());
+        t = g_vel.step(esp_timer_get_time(), m.getCurrentYawAngle(), m.getCurrentPitchAngle());
     }
     if (!t.active) return;
-    auto& m = GetStackChan().motion();
-    // D-107: moveWithSpeed restarts the spring from rest every call, so a small delta never builds speed
-    // (head stood still). drive() sets the limiter target directly; the target is far ahead, the mode
-    // limits (accel/speed) give the velocity, and a zero velocity brakes the head.
-    constexpr int kAhead = 4;
-    const int ty = std::clamp(m.getCurrentYawAngle() + t.dYaw * kAhead, -1280, 1280);
-    const int tp = std::clamp(m.getCurrentPitchAngle() + t.dPitch * kAhead, 30, 870);
     static int64_t lastLog = 0;
     const int64_t nowUs = esp_timer_get_time();
     if (nowUs - lastLog > 500000) {
         lastLog = nowUs;
-        ESP_LOGI("vel", "cur=%d,%d d=%d,%d -> %d,%d", m.getCurrentYawAngle(), m.getCurrentPitchAngle(), t.dYaw, t.dPitch, ty, tp);
+        ESP_LOGI("vel", "cur=%d,%d -> %d,%d", m.getCurrentYawAngle(), m.getCurrentPitchAngle(), t.yaw, t.pitch);
     }
-    m.drive(ty, tp);
+    // the setpoint creeps at the wanted speed; the limiter just keeps up with it
+    m.drive(t.yaw, t.pitch);
 }
 static std::atomic<bool> g_enabled{true};      // the option (Behaviour card, Setup app, MCP)
 static std::atomic<int> g_hzTenths{10};        // target analysis rate in 0.1 Hz (5..50 -> 0.5..5.0 Hz; default 1.0 Hz)
@@ -186,7 +181,7 @@ static void task(void*)
         esp_timer_create_args_t tv = {};
         tv.callback = velTick;
         tv.name     = "vel_move";
-        if (esp_timer_create(&tv, &velTimer) == ESP_OK) esp_timer_start_periodic(velTimer, 40000);
+        if (esp_timer_create(&tv, &velTimer) == ESP_OK) esp_timer_start_periodic(velTimer, kVelTickUs);
     }
     {
         HumanFaceDetect detector;
